@@ -1,0 +1,22 @@
+[project]
+name = "claude-trader"
+version = "0.2.0"
+description = "Claude-driven stock trading bot: local paper-trading simulator now, Interactive Brokers later"
+requires-python = ">=3.11"
+dependencies = [
+    "anthropic>=2.0",
+    "pydantic>=2.0",
+    "pandas>=2.0",
+    "numpy>=1.26",
+    "yfinance>=0.2.40",
+    "pyyaml>=6.0",
+    "python-dotenv>=1.0",
+    "tzdata",            # time zones on Windows
+]
+
+[project.optional-dependencies]
+ibkr = ["ib_async>=1.0"]
+dev = ["pytest>=8"]
+
+[tool.setuptools]
+packages = ["trader", "trader.brokers"]

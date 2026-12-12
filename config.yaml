@@ -1,0 +1,48 @@
+# ============================================================
+#  Claude Trader - הגדרות
+#  כל המגבלות כאן נאכפות בקוד (risk.py), לא בהוראות ל-Claude.
+# ============================================================
+
+budget: 10000            # התקציב בדולרים. החשיפה למניות לעולם לא תעבור אותו.
+
+broker: sim              # sim = סימולטור מקומי | ibkr_paper = חשבון דמו ב-IBKR | ibkr_live = כסף אמיתי!
+
+limits:
+  risk_per_trade_pct: 2.0      # הפסד מקסימלי לעסקה (מהכניסה עד ה-stop), באחוזים מהתיק
+  max_position_pct: 20.0       # מקסימום לנייר אחד, באחוזים מהתקציב
+  max_daily_loss_pct: 3.0      # ירידה כזו מאז הריצה הקודמת = אין עסקאות חדשות היום
+  max_trades_per_day: 2        # קניות + מכירות שהבוט יוזם (יציאה ב-stop לא נספרת)
+  min_stop_distance_pct: 1.0   # stop קרוב מדי = ייזרק מרעש רגיל של המחיר
+  max_stop_distance_pct: 15.0  # stop רחוק מדי = פוזיציה קטנה מדי וסיכון לא מוגדר
+
+universe:
+  file: universe/sp500.csv     # כל מניות S&P 500 (מתעדכן עם: python -m trader update-universe)
+  extra:                       # תעודות סל אמריקאיות שמותר לסחור בהן
+    [SPY, QQQ, IWM, DIA, VTI, VOO, XLK, XLF, XLV, XLE, XLI, XLY, XLP, XLU, XLB, XLRE, XLC, SMH, GLD, TLT]
+  exclude: []                  # מניות שאסור לגעת בהן
+
+screener:
+  candidates: 30               # כמה מועמדות מסוננות מכל המאגר ומוצגות ל-Claude בכל יום
+  min_dollar_volume: 20000000  # מחזור מסחר יומי ממוצע מינימלי (נזילות)
+
+sim:
+  db: data/sim.db              # מסד ה-SQLite של החשבון המדומה
+  commission_per_share: 0.005  # בערך כמו IBKR Pro Fixed
+  min_commission: 1.0
+  slippage_pct: 0.05           # החלקה מדומה בכל מילוי
+
+claude:
+  model: claude-opus-5-5
+  effort: high
+
+schedule:
+  timezone: America/New_York
+  run_at: "10:00"              # חצי שעה אחרי הפתיחה (בדרך כלל 17:00 בשעון ישראל)
+
+ibkr:
+  host: 127.0.0.1
+  paper_port: 7497             # TWS paper (ב-IB Gateway: 4002)
+  live_port: 7496              # TWS live  (ב-IB Gateway: 4001)
+  client_id: 17
+
+data_dir: data                 # יומנים, CSV, דוחות

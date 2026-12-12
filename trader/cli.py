@@ -1,0 +1,267 @@
+"""Command line.
+
+  python -m trader init                      open a fresh simulated account with BUDGET
+  python -m trader run [--dry-run]           run today's cycle now
+  python -m trader run --wait                wait until 10:00 New York, then run (for Task Scheduler)
+  python -m trader schedule                  stay running and trade once every trading day
+  python -m trader status                    account and positions
+  python -m trader report                    the daily report vs SPY
+  python -m trader backtest --months 6       replay the last 6 months (--brain rules = free)
+  python -m trader update-universe           refresh the S&P 500 list
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import io
+import json
+import os
+import sys
+import time
+import urllib.request
+from datetime import date, timedelta
+from pathlib import Path
+
+from .bot import position_view, run_day
+from .brain import make_brain
+from .brokers.sim import SimBroker
+from .config import Config, load_config
+from .data import exchange_today, load_synthetic, load_yahoo, next_run, wait_until
+from .journal import Journal
+
+LIVE_PHRASE = "I ACCEPT REAL MONEY RISK"
+SP500_URL = "https://raw.githubusercontent.com/datasets/s-and-p-500-companies/main/data/constituents.csv"
+
+
+def live_guard(cfg: Config) -> None:
+    """Real money needs two separate, deliberate steps."""
+    if cfg.broker != "ibkr_live":
+        return
+    if os.environ.get("LIVE_TRADING", "").lower() != "true":
+        sys.exit("broker is ibkr_live but LIVE_TRADING=true is not set in .env. Refusing to start.")
+    print("!" * 60 + "\n  LIVE TRADING WITH REAL MONEY\n" + "!" * 60)
+    if not sys.stdin.isatty():
+        sys.exit("Live trading needs a typed confirmation. Start it from a terminal (e.g. `schedule`), not a task.")
+    if input(f'Type exactly "{LIVE_PHRASE}" to continue: ').strip() != LIVE_PHRASE:
+        sys.exit("Confirmation did not match. Not trading.")
+
+
+def load_market(cfg: Config, symbols: list[str], args, years: int = 2, cached: bool = False):
+    if getattr(args, "synthetic", False):
+        return load_synthetic(symbols)
+    print(f"Downloading prices for {len(symbols)} symbols ...")
+    return load_yahoo(symbols, years=years, cache_dir=str(Path(cfg.data_dir) / "cache") if cached else None)
+
+
+def make_broker(cfg: Config, md):
+    if cfg.broker == "sim":
+        return SimBroker(md, cfg.sim_db, cfg.budget, cfg.commission_per_share, cfg.min_commission, cfg.slippage_pct)
+    from .brokers.ibkr import IBKRBroker
+
+    port = cfg.ibkr_live_port if cfg.broker == "ibkr_live" else cfg.ibkr_paper_port
+    return IBKRBroker(cfg.ibkr_host, port, cfg.ibkr_client_id)
+
+
+def _starting_cash(cfg: Config) -> float:
+    if cfg.broker == "sim" and Path(cfg.sim_db).exists():
+        import sqlite3
+
+        r = sqlite3.connect(cfg.sim_db).execute("SELECT value FROM meta WHERE key='starting_cash'").fetchone()
+        if r:
+            return float(r[0])
+    return cfg.budget
+
+
+# ---------------------------------------------------------------------------
+
+
+def cmd_init(cfg: Config, args) -> None:
+    if cfg.broker != "sim":
+        sys.exit("init resets the simulator only (broker: sim).")
+    if Path(cfg.sim_db).exists() and not args.force:
+        sys.exit(f"{cfg.sim_db} exists. Add --force to erase it and start over.")
+    for f in (cfg.sim_db, *(Path(cfg.data_dir) / n for n in ("trades.csv", "equity.csv", "journal.jsonl"))):
+        Path(f).unlink(missing_ok=True)
+    SimBroker(load_synthetic(["SPY"], days=5), cfg.sim_db, cfg.budget).close()
+    print(f"Simulated account opened with ${cfg.budget:,.2f} virtual cash.")
+
+
+def cmd_run(cfg: Config, args) -> None:
+    live_guard(cfg)
+    _run(cfg, args)
+
+
+def _run(cfg: Config, args) -> None:
+    if getattr(args, "wait", False):
+        wait_until(cfg.run_at, cfg.timezone)
+    whitelist = cfg.universe()
+    md = load_market(cfg, whitelist, args)
+    md.live = True
+    md.as_of = exchange_today(cfg.timezone) if not args.synthetic else md.frames["SPY"].index[-1].date()
+    broker = make_broker(cfg, md)
+    brain = make_brain(args.brain or "claude", cfg.model, cfg.effort)
+    journal = Journal(cfg.data_dir)
+    print(f"=== {md.as_of}  brain={brain.name}  broker={cfg.broker}{'  DRY-RUN' if args.dry_run else ''} ===")
+    try:
+        run_day(cfg, md, broker, brain, journal, whitelist, dry_run=args.dry_run)
+        if not args.dry_run:
+            text = journal.report(str(md.as_of), position_view(cfg, md, broker), _starting_cash(cfg))
+            print("\n" + text)
+            rep = Path(cfg.data_dir) / "reports" / f"{md.as_of}.txt"
+            rep.parent.mkdir(parents=True, exist_ok=True)
+            rep.write_text(text, encoding="utf-8")
+    finally:
+        broker.close()
+
+
+def cmd_schedule(cfg: Config, args) -> None:
+    live_guard(cfg)  # asked once, when the scheduler starts
+    args.wait = False
+    print(f"Scheduler on: every US trading day at {cfg.run_at} {cfg.timezone}. Ctrl+C to stop.")
+    try:
+        while True:
+            nxt = next_run(cfg.run_at, cfg.timezone)
+            print(f"Next run: {nxt:%Y-%m-%d %H:%M %Z}")
+            while (remaining := (nxt - nxt.now(nxt.tzinfo)).total_seconds()) > 0:
+                time.sleep(min(remaining, 600))
+            try:
+                _run(cfg, args)
+            except SystemExit as e:
+                print(f"run stopped: {e}")
+            except Exception as e:  # keep the scheduler alive; the next day is a fresh start
+                print(f"run failed: {e}", file=sys.stderr)
+            time.sleep(60)
+    except KeyboardInterrupt:
+        print("Scheduler stopped.")
+
+
+def cmd_status(cfg: Config, args) -> None:
+    whitelist = cfg.universe()
+    broker_syms = ["SPY"]
+    if cfg.broker == "sim" and Path(cfg.sim_db).exists():
+        import sqlite3
+
+        broker_syms += [r[0] for r in sqlite3.connect(cfg.sim_db).execute("SELECT symbol FROM positions")]
+    md = load_market(cfg, sorted(set(broker_syms) & (set(whitelist) | {"SPY"})), args)
+    md.live = True
+    md.as_of = md.frames["SPY"].index[-1].date()
+    broker = make_broker(cfg, md)
+    acct = broker.get_account()
+    start = _starting_cash(cfg)
+    print(f"Equity ${acct.equity:,.2f}  cash ${acct.cash:,.2f}  in stocks ${acct.positions_value:,.2f}  "
+          f"P&L {acct.equity / start - 1:+.2%}")
+    for s, p in position_view(cfg, md, broker).items():
+        print(f"  {s:<6} {p['qty']:>5} sh  cost {p['avg_cost']:>8.2f}  now {p['price']:>8.2f}  "
+              f"stop {p['stop_price'] or 0:>8.2f}  {p['pnl_pct']:+.2f}%")
+    broker.close()
+
+
+def cmd_report(cfg: Config, args) -> None:
+    j = Journal(cfg.data_dir)
+    rows = j.equity_rows()
+    if not rows:
+        sys.exit("No history yet. Run the bot first.")
+    print(j.report(rows[-1]["date"], {}, _starting_cash(cfg)))
+
+
+def cmd_backtest(cfg: Config, args) -> None:
+    """Replay the last N months day by day, with the same code as live trading.
+
+    Decision price = that day's open. Stops are checked against each day's low.
+    Uses a separate in-memory account; your simulated account is not touched.
+    """
+    brain_kind = args.brain or "rules"
+    whitelist = cfg.universe()
+    end = date.today()
+    start = end - timedelta(days=int(args.months * 30.5))
+    md = load_market(cfg, whitelist, args, years=max(2, int(args.months / 12) + 2), cached=True)
+    md.live = False
+    days = md.trading_days(start, end)
+    if brain_kind == "claude" and not args.yes:
+        sys.exit(f"This makes {len(days)} paid Claude API calls (one per trading day). "
+                 "Add --yes to confirm, or use --brain rules (free).")
+    out_dir = Path(cfg.data_dir) / f"backtest_{brain_kind}_{date.today()}_{args.months}m"
+    if out_dir.exists():
+        for f in out_dir.iterdir():
+            f.unlink()
+    journal = Journal(str(out_dir))
+    broker = SimBroker(md, ":memory:", cfg.budget, cfg.commission_per_share, cfg.min_commission, cfg.slippage_pct)
+    brain = make_brain(brain_kind, cfg.model, cfg.effort)
+    quiet = (lambda *a, **k: None) if not args.verbose else print
+    peak, mdd = cfg.budget, 0.0
+    for i, d in enumerate(days):
+        md.as_of = d
+        run_day(cfg, md, broker, brain, journal, whitelist, log=quiet)
+        eq = broker.get_account().equity
+        peak, mdd = max(peak, eq), max(mdd, 1 - eq / peak)
+        if i % 10 == 0 or i == len(days) - 1:
+            print(f"{d}  equity ${eq:,.2f}  positions {len(broker.get_positions())}")
+    fills = broker.fills()
+    closed = [f["realized_pnl"] for f in fills if f["realized_pnl"] is not None]
+    wins = [x for x in closed if x > 0]
+    losses = [x for x in closed if x <= 0]
+    spy0, spy1 = md.close_on("SPY", days[0] - timedelta(days=1)), md.close_on("SPY", days[-1])
+    final = broker.get_account().equity
+    print(f"\n=== Backtest: {brain_kind}, {days[0]} .. {days[-1]} ({len(days)} trading days) ===")
+    print(f"Final equity   ${final:,.2f}   ({final / cfg.budget - 1:+.2%})")
+    print(f"SPY            {spy1 / spy0 - 1:+.2%}")
+    print(f"Max drawdown   {mdd:.2%}")
+    print(f"Closed trades  {len(closed)}   win rate {len(wins) / max(1, len(closed)):.0%}   "
+          f"profit factor {sum(wins) / max(1e-9, -sum(losses)):.2f}" if closed else "Closed trades  0")
+    print(f"Stop-loss exits {sum(1 for f in fills if f['kind'] == 'stop')}   "
+          f"commissions ${sum(f['commission'] for f in fills):,.2f}")
+    print(f"Details: {out_dir}/ (trades.csv, equity.csv, journal.jsonl)")
+    print("Note: the pool is TODAY's S&P 500 (survivorship bias), so results look a bit better than reality.")
+
+
+def cmd_update_universe(cfg: Config, args) -> None:
+    raw = urllib.request.urlopen(SP500_URL, timeout=30).read().decode("utf-8")
+    rows = list(csv.DictReader(io.StringIO(raw)))
+    if len(rows) < 400:
+        sys.exit(f"Got only {len(rows)} rows; keeping the old list.")
+    Path(cfg.universe_file).parent.mkdir(parents=True, exist_ok=True)
+    with open(cfg.universe_file, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["symbol", "name", "sector"])
+        for r in rows:
+            w.writerow([r["Symbol"].strip().upper().replace(".", "-"), r["Security"], r["GICS Sector"]])
+    print(f"Saved {len(rows)} symbols to {cfg.universe_file}")
+
+
+def main(argv: list[str] | None = None) -> None:
+    ap = argparse.ArgumentParser(prog="trader", description="Claude stock-trading bot")
+    ap.add_argument("--config", default="config.yaml")
+    ap.add_argument("--synthetic", action="store_true", help="fake offline prices (testing only)")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser("init")
+    p.add_argument("--force", action="store_true")
+    p.set_defaults(fn=cmd_init)
+
+    for name, fn in (("run", cmd_run), ("schedule", cmd_schedule)):
+        p = sub.add_parser(name)
+        p.add_argument("--dry-run", action="store_true", help="decide and show, but place no orders")
+        p.add_argument("--brain", choices=["claude", "rules"])
+        if name == "run":
+            p.add_argument("--wait", action="store_true", help="wait until run_at (New York time) first")
+        p.set_defaults(fn=fn)
+
+    sub.add_parser("status").set_defaults(fn=cmd_status)
+    sub.add_parser("report").set_defaults(fn=cmd_report)
+
+    p = sub.add_parser("backtest")
+    p.add_argument("--months", type=float, default=6)
+    p.add_argument("--brain", choices=["claude", "rules"])
+    p.add_argument("--yes", action="store_true", help="confirm paid Claude calls")
+    p.add_argument("-v", "--verbose", action="store_true")
+    p.set_defaults(fn=cmd_backtest)
+
+    sub.add_parser("update-universe").set_defaults(fn=cmd_update_universe)
+
+    args = ap.parse_args(argv)
+    cfg = load_config(args.config)
+    args.fn(cfg, args)
+
+
+if __name__ == "__main__":
+    main()
