@@ -92,7 +92,26 @@ def cmd_run(cfg: Config, args) -> None:
     _run(cfg, args)
 
 
+def is_due(cfg: Config, journal: Journal) -> tuple[bool, str]:
+    """For cloud schedulers that fire more than once: run only after run_at, and only once a day."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    now = datetime.now(ZoneInfo(cfg.timezone))
+    hh, mm = map(int, cfg.run_at.split(":"))
+    if (now.hour, now.minute) < (hh, mm):
+        return False, f"too early: {now:%H:%M} < {cfg.run_at} {cfg.timezone}"
+    if any(r["date"] == str(now.date()) for r in journal.equity_rows()):
+        return False, f"already ran today ({now.date()})"
+    return True, ""
+
+
 def _run(cfg: Config, args) -> None:
+    if getattr(args, "if_due", False):
+        due, why = is_due(cfg, Journal(cfg.data_dir))
+        if not due:
+            print(f"Not running: {why}")
+            return
     if getattr(args, "wait", False):
         wait_until(cfg.run_at, cfg.timezone)
     whitelist = cfg.universe()
@@ -254,6 +273,8 @@ def main(argv: list[str] | None = None) -> None:
         p.add_argument("--brain", choices=["claude", "rules"])
         if name == "run":
             p.add_argument("--wait", action="store_true", help="wait until run_at (New York time) first")
+            p.add_argument("--if-due", action="store_true",
+                           help="run only if it's past run_at (New York) and the bot hasn't run today (cloud cron)")
             p.add_argument("--last-day", action="store_true",
                            help="test run on the last trading day's prices (forces --dry-run); works on weekends")
         p.set_defaults(fn=fn)

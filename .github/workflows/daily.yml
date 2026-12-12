@@ -1,0 +1,71 @@
+# Runs the bot in GitHub's cloud every US trading day, even when your computer is off.
+# Results (account, trades, reports) are committed back to this repo after each run.
+#
+# Setup (once): repo Settings > Secrets and variables > Actions > New repository secret
+#   Name: ANTHROPIC_API_KEY   Value: your key
+name: daily-trading
+
+on:
+  schedule:
+    # GitHub cron is in UTC. 10:00 New York = 14:00 UTC in summer, 15:00 UTC in winter,
+    # so it fires at both; --if-due makes sure the bot only runs once, after 10:00 New York.
+    - cron: "10 14 * * 1-5"
+    - cron: "10 15 * * 1-5"
+  workflow_dispatch:            # the "Run workflow" button on GitHub
+    inputs:
+      mode:
+        description: "test = last trading day, no trades | dry-run = today, no trades | run = real (simulated) trading"
+        type: choice
+        options: [test, dry-run, run]
+        default: test
+
+permissions:
+  contents: write               # to save the bot's data back to the repo
+
+concurrency:
+  group: trader                 # never two runs at the same time
+  cancel-in-progress: false
+
+jobs:
+  trade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install
+        run: pip install -e .
+
+      - name: Run the bot
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          LIVE_TRADING: "false"
+          MODE: ${{ github.event.inputs.mode }}
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            python -m trader run --if-due
+          elif [ "$MODE" = "run" ]; then
+            python -m trader run
+          elif [ "$MODE" = "dry-run" ]; then
+            python -m trader run --dry-run
+          else
+            python -m trader run --last-day
+          fi
+
+      - name: Save results to the repo
+        if: always()
+        run: |
+          git config user.name "trader-bot"
+          git config user.email "trader-bot@users.noreply.github.com"
+          git add -f data/sim.db data/*.csv data/journal.jsonl data/reports 2>/dev/null || true
+          if git diff --cached --quiet; then
+            echo "Nothing new to save."
+          else
+            git commit -m "Bot run $(date -u +%Y-%m-%d)"
+            git push
+          fi
