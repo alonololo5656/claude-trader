@@ -47,14 +47,20 @@ jobs:
           LIVE_TRADING: "false"
           MODE: ${{ github.event.inputs.mode }}
         run: |
+          # No API key yet? Run the free rules strategy instead of Claude.
+          BRAIN=claude
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            BRAIN=rules
+            echo "No ANTHROPIC_API_KEY secret: using the free rules strategy (no Claude)."
+          fi
           if [ "${{ github.event_name }}" = "schedule" ]; then
-            python -m trader run --if-due
+            python -m trader run --if-due --brain $BRAIN
           elif [ "$MODE" = "run" ]; then
-            python -m trader run
+            python -m trader run --brain $BRAIN
           elif [ "$MODE" = "dry-run" ]; then
-            python -m trader run --dry-run
+            python -m trader run --dry-run --brain $BRAIN
           else
-            python -m trader run --last-day
+            python -m trader run --last-day --brain $BRAIN
           fi
 
       - name: Save results to the repo
