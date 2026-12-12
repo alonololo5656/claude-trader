@@ -7,6 +7,7 @@
   python -m trader status                    account and positions
   python -m trader report                    the daily report vs SPY
   python -m trader backtest --months 6       replay the last 6 months (--brain rules = free)
+  python -m trader chat                      ask the bot questions in plain language (read-only)
   python -m trader update-universe           refresh the S&P 500 list
 """
 from __future__ import annotations
@@ -217,6 +218,12 @@ def cmd_backtest(cfg: Config, args) -> None:
     print("Note: the pool is TODAY's S&P 500 (survivorship bias), so results look a bit better than reality.")
 
 
+def cmd_chat(cfg: Config, args) -> None:
+    from .chat import chat
+
+    chat(cfg)
+
+
 def cmd_update_universe(cfg: Config, args) -> None:
     raw = urllib.request.urlopen(SP500_URL, timeout=30).read().decode("utf-8")
     rows = list(csv.DictReader(io.StringIO(raw)))
@@ -261,6 +268,7 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("-v", "--verbose", action="store_true")
     p.set_defaults(fn=cmd_backtest)
 
+    sub.add_parser("chat", help="talk with the bot about the portfolio (read-only)").set_defaults(fn=cmd_chat)
     sub.add_parser("update-universe").set_defaults(fn=cmd_update_universe)
 
     args = ap.parse_args(argv)

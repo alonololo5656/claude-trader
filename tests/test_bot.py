@@ -141,3 +141,21 @@ def test_backtest_loop_respects_limits(md, tmp_path):
         if r["executed"] == "yes" and r["action"] in ("BUY", "SELL"):
             by_day[r["date"]] = by_day.get(r["date"], 0) + 1
     assert by_day and max(by_day.values()) <= 2
+
+
+def test_chat_is_read_only_and_answers(md, tmp_path):
+    from trader.chat import chat
+
+    cfg = _cfg(tmp_path)
+    cfg.sim_db = str(tmp_path / "sim.db")
+    SimBroker(md, cfg.sim_db, cfg.budget).close()
+    resp = SimpleNamespace(content=[SimpleNamespace(type="text", text="התיק במזומן")])
+    calls = []
+    client = SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(
+        create=lambda **kw: calls.append(kw) or resp)))
+    questions = iter(["מה המצב?", "יציאה"])
+    out = []
+    chat(cfg, client=client, ask=lambda _: next(questions), say=out.append)
+    assert "התיק במזומן" in out[-1]
+    assert "tools" not in calls[0]  # no way to trade from the chat
+    assert '"cash": 10000.0' in calls[0]["system"][1]["text"]
