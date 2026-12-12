@@ -98,6 +98,9 @@ def _run(cfg: Config, args) -> None:
     md = load_market(cfg, whitelist, args)
     md.live = True
     md.as_of = exchange_today(cfg.timezone) if not args.synthetic else md.frames["SPY"].index[-1].date()
+    if getattr(args, "last_day", False):  # test on a weekend/holiday: replay the last trading day, never trade
+        md.as_of = md.frames["SPY"].index[-1].date()
+        args.dry_run = True
     broker = make_broker(cfg, md)
     brain = make_brain(args.brain or "claude", cfg.model, cfg.effort)
     journal = Journal(cfg.data_dir)
@@ -244,6 +247,8 @@ def main(argv: list[str] | None = None) -> None:
         p.add_argument("--brain", choices=["claude", "rules"])
         if name == "run":
             p.add_argument("--wait", action="store_true", help="wait until run_at (New York time) first")
+            p.add_argument("--last-day", action="store_true",
+                           help="test run on the last trading day's prices (forces --dry-run); works on weekends")
         p.set_defaults(fn=fn)
 
     sub.add_parser("status").set_defaults(fn=cmd_status)
