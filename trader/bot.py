@@ -34,7 +34,7 @@ def position_view(cfg: Config, md: MarketData, broker: Broker) -> dict:
 
 
 def run_day(cfg: Config, md: MarketData, broker: Broker, brain: Brain, journal: Journal,
-            whitelist: list[str], dry_run: bool = False, log=print) -> dict:
+            whitelist: list[str], dry_run: bool = False, log=print, news_fn=None) -> dict:
     today = str(md.as_of)
     entry: dict = {"date": today, "brain": brain.name, "dry_run": dry_run, "fills": [], "rejected": []}
 
@@ -93,6 +93,15 @@ def run_day(cfg: Config, md: MarketData, broker: Broker, brain: Brain, journal: 
         "candidates": candidates,
         "your_recent_days": journal.recent_days(5),
     }
+
+    # 4b. news: only Claude reads it (the rules brain ignores it), so only fetch it then
+    if news_fn is not None and brain.name == "claude":
+        try:
+            snapshot["news"] = news_fn(sorted(set(candidates) | set(pos_view)))
+            log(f"  News: headlines for {len(snapshot['news'])} symbols")
+        except Exception as e:  # no news is fine: decide on prices alone
+            log(f"  News unavailable ({type(e).__name__}): deciding on prices alone")
+            snapshot["news"] = {}
 
     # 5. Claude (or the rules baseline). Nothing usable -> do nothing.
     reply = brain.decide(snapshot)

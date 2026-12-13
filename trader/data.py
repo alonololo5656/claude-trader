@@ -123,6 +123,20 @@ def load_yahoo(symbols: list[str], years: int = 2, cache_dir: str | None = None)
             idx = df.index.tz_localize(None) if getattr(df.index, "tz", None) else df.index
             df.index = pd.DatetimeIndex(idx)
             frames[sym] = df
+    missing = [s for s in symbols if s not in frames]
+    if missing and len(missing) < len(symbols):  # e.g. 'database is locked' in yfinance's cache: retry, one by one
+        time.sleep(2)
+        for sym in missing:
+            try:
+                df = yf.download(sym, period=f"{years}y", interval="1d", auto_adjust=True,
+                                 progress=False, threads=False, multi_level_index=False)
+                df = df[["Open", "High", "Low", "Close", "Volume"]].dropna()
+            except Exception:
+                continue
+            if len(df):
+                idx = df.index.tz_localize(None) if getattr(df.index, "tz", None) else df.index
+                df.index = pd.DatetimeIndex(idx)
+                frames[sym] = df
     if not frames:
         raise RuntimeError("yfinance returned no data (network problem?)")
     if cache:
@@ -235,6 +249,28 @@ def wait_until(run_at: str, tz: str, max_wait_minutes: float = 180) -> None:
     if 0 < wait <= max_wait_minutes * 60:
         print(f"Waiting {wait / 60:.0f} min until {run_at} {tz} ...")
         time.sleep(wait)
+
+
+MARKET_OPEN = (9, 30)       # New York time
+MARKET_CLOSE = (16, 0)
+FIRST_CHECK_DELAY_MIN = 10  # skip the first minutes after the open: prices jump around the most
+
+
+def market_open_now(tz: str = "America/New_York", now: datetime | None = None) -> tuple[bool, str]:
+    """Is the US market open right now (weekday, 09:40-16:00 New York)?
+
+    Holidays are not known here: on a holiday the bot sees no bar for today and does nothing.
+    """
+    from zoneinfo import ZoneInfo
+
+    now = now.astimezone(ZoneInfo(tz)) if now else datetime.now(ZoneInfo(tz))
+    if now.weekday() >= 5:
+        return False, f"weekend ({now:%a %H:%M} New York)"
+    start = now.replace(hour=MARKET_OPEN[0], minute=MARKET_OPEN[1] + FIRST_CHECK_DELAY_MIN, second=0, microsecond=0)
+    end = now.replace(hour=MARKET_CLOSE[0], minute=MARKET_CLOSE[1], second=0, microsecond=0)
+    if not (start <= now < end):
+        return False, f"market closed ({now:%H:%M} New York; checks run {start:%H:%M}-{end:%H:%M})"
+    return True, ""
 
 
 def exchange_today(tz: str) -> date:

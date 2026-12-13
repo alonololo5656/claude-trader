@@ -1,4 +1,4 @@
-# Runs the bot in GitHub's cloud every US trading day, even when your computer is off.
+# Runs the bot in GitHub's cloud every hour while the US market is open, even when your computer is off.
 # Results (account, trades, reports) are committed back to this repo after each run.
 #
 # Setup (once): repo Settings > Secrets and variables > Actions > New repository secret
@@ -7,10 +7,13 @@ name: daily-trading
 
 on:
   schedule:
-    # GitHub cron is in UTC. 10:00 New York = 14:00 UTC in summer, 15:00 UTC in winter,
-    # so it fires at both; --if-due makes sure the bot only runs once, after 10:00 New York.
-    - cron: "10 14 * * 1-5"
-    - cron: "10 15 * * 1-5"
+    # Every hour while the US market is open. GitHub cron is in UTC and New York shifts by an
+    # hour with daylight saving, so this fires 13:45-20:45 UTC and --if-market-open skips the
+    # times when the market is closed (09:40-16:00 New York counts). About 7 checks a day.
+    # GitHub may start a scheduled run a few minutes late. For checks every few minutes,
+    # run `python -m trader schedule` on a computer that stays on.
+    # Free minutes: a private repo gets 2,000 a month; this uses roughly 400-600.
+    - cron: "45 13-20 * * 1-5"
   workflow_dispatch:            # the "Run workflow" button on GitHub
     inputs:
       mode:
@@ -38,10 +41,25 @@ jobs:
           python-version: "3.12"
           cache: pip
 
+      - name: Is the market open?
+        id: gate
+        # Checked before installing anything, so a skipped hour costs only a few seconds.
+        run: |
+          if [ "${{ github.event_name }}" != "schedule" ]; then echo "open=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+          now = datetime.now(ZoneInfo("America/New_York"))
+          mins = now.hour * 60 + now.minute
+          print("open=" + ("true" if now.weekday() < 5 and 9 * 60 + 40 <= mins < 16 * 60 else "false"))
+          PY
+
       - name: Install
+        if: steps.gate.outputs.open == 'true'
         run: pip install -e .
 
       - name: Run the bot
+        if: steps.gate.outputs.open == 'true'
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           LIVE_TRADING: "false"
@@ -54,7 +72,7 @@ jobs:
             echo "No ANTHROPIC_API_KEY secret: using the free rules strategy (no Claude)."
           fi
           if [ "${{ github.event_name }}" = "schedule" ]; then
-            python -m trader run --if-due --brain $BRAIN
+            python -m trader run --if-market-open --brain $BRAIN
           elif [ "$MODE" = "run" ]; then
             python -m trader run --brain $BRAIN
           elif [ "$MODE" = "dry-run" ]; then
@@ -64,7 +82,7 @@ jobs:
           fi
 
       - name: Save results to the repo
-        if: always()
+        if: always() && steps.gate.outputs.open == 'true'
         run: |
           git config user.name "trader-bot"
           git config user.email "trader-bot@users.noreply.github.com"

@@ -39,7 +39,9 @@ claude:
 
 schedule:
   timezone: America/New_York
-  run_at: "10:00"              # חצי שעה אחרי הפתיחה (בדרך כלל 17:00 בשעון ישראל)
+  run_at: "10:00"              # לריצה של פעם ביום בלבד (כש-check_every_minutes הוא 0)
+  check_every_minutes: 5       # במחשב: python -m trader schedule בודק כל 5 דקות כשהבורסה פתוחה
+                               # (16:40-23:00 שעון ישראל בדרך כלל). 0 = פעם ביום ב-run_at
 
 ibkr:
   host: 127.0.0.1

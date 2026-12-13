@@ -145,6 +145,14 @@ class SimBroker(Broker):
                 if bar["Low"] <= pos.stop_price:
                     hit = min(pos.stop_price, float(bar["Open"]))  # gap below the stop fills at the open
                     break
+            # Checks during the day: today's low so far counts for positions bought BEFORE today
+            # (a dip below the stop between two checks still sells, at the stop price).
+            # For a position bought today we can't tell if the low came before the buy, so
+            # only the current price counts until the day is complete.
+            today = self.md.today_bar(sym)
+            if (hit is None and self.md.live and today is not None
+                    and pos.opened[:10] < str(self.md.as_of) and float(today["Low"]) <= pos.stop_price):
+                hit = min(pos.stop_price, float(today["Open"]))
             now = self.md.price_now(sym)
             if hit is None and now is not None and now <= pos.stop_price:
                 hit = now

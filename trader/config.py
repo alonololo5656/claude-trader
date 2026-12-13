@@ -38,6 +38,7 @@ class Config:
     effort: str = "high"
     timezone: str = "America/New_York"
     run_at: str = "10:00"
+    check_every_minutes: int = 0   # 0 = once a day at run_at; e.g. 60 = every hour while the market is open
     ibkr_host: str = "127.0.0.1"
     ibkr_paper_port: int = 7497
     ibkr_live_port: int = 7496
@@ -94,6 +95,7 @@ def load_config(path: str | Path = "config.yaml") -> Config:
     sch = raw.get("schedule", {})
     c.timezone = sch.get("timezone", c.timezone)
     c.run_at = str(sch.get("run_at", c.run_at))
+    c.check_every_minutes = int(sch.get("check_every_minutes", c.check_every_minutes) or 0)
     ib = raw.get("ibkr", {})
     c.ibkr_host = ib.get("host", c.ibkr_host)
     c.ibkr_paper_port = int(ib.get("paper_port", c.ibkr_paper_port))

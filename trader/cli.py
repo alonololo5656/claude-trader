@@ -107,6 +107,13 @@ def is_due(cfg: Config, journal: Journal) -> tuple[bool, str]:
 
 
 def _run(cfg: Config, args) -> None:
+    if getattr(args, "if_market_open", False):
+        from .data import market_open_now
+
+        is_open, why = market_open_now(cfg.timezone)
+        if not is_open:
+            print(f"Not running: {why}")
+            return
     if getattr(args, "if_due", False):
         due, why = is_due(cfg, Journal(cfg.data_dir))
         if not due:
@@ -126,7 +133,12 @@ def _run(cfg: Config, args) -> None:
     journal = Journal(cfg.data_dir)
     print(f"=== {md.as_of}  brain={brain.name}  broker={cfg.broker}{'  DRY-RUN' if args.dry_run else ''} ===")
     try:
-        run_day(cfg, md, broker, brain, journal, whitelist, dry_run=args.dry_run)
+        news_fn = None
+        if not args.synthetic:
+            from .news import fetch_headlines
+
+            news_fn = fetch_headlines
+        run_day(cfg, md, broker, brain, journal, whitelist, dry_run=args.dry_run, news_fn=news_fn)
         if not args.dry_run:
             text = journal.report(str(md.as_of), position_view(cfg, md, broker), _starting_cash(cfg))
             print("\n" + text)
@@ -140,6 +152,9 @@ def _run(cfg: Config, args) -> None:
 def cmd_schedule(cfg: Config, args) -> None:
     live_guard(cfg)  # asked once, when the scheduler starts
     args.wait = False
+    every = getattr(args, "every", None) or cfg.check_every_minutes
+    if every:
+        return _schedule_intraday(cfg, args, every)
     print(f"Scheduler on: every US trading day at {cfg.run_at} {cfg.timezone}. Ctrl+C to stop.")
     try:
         while True:
@@ -154,6 +169,29 @@ def cmd_schedule(cfg: Config, args) -> None:
             except Exception as e:  # keep the scheduler alive; the next day is a fresh start
                 print(f"run failed: {e}", file=sys.stderr)
             time.sleep(60)
+    except KeyboardInterrupt:
+        print("Scheduler stopped.")
+
+
+def _schedule_intraday(cfg: Config, args, every: int) -> None:
+    """Check every `every` minutes while the US market is open. Ctrl+C to stop."""
+    from .data import market_open_now
+
+    print(f"Scheduler on: every {every} min while the US market is open (09:40-16:00 New York). Ctrl+C to stop.")
+    try:
+        while True:
+            is_open, why = market_open_now(cfg.timezone)
+            if is_open:
+                try:
+                    _run(cfg, args)
+                except SystemExit as e:
+                    print(f"run stopped: {e}")
+                except Exception as e:  # keep the scheduler alive; the next check is a fresh start
+                    print(f"run failed: {e}", file=sys.stderr)
+                time.sleep(every * 60)
+            else:
+                print(f"Waiting: {why}")
+                time.sleep(15 * 60)
     except KeyboardInterrupt:
         print("Scheduler stopped.")
 
@@ -277,6 +315,10 @@ def main(argv: list[str] | None = None) -> None:
                            help="run only if it's past run_at (New York) and the bot hasn't run today (cloud cron)")
             p.add_argument("--last-day", action="store_true",
                            help="test run on the last trading day's prices (forces --dry-run); works on weekends")
+            p.add_argument("--if-market-open", action="store_true",
+                           help="run only while the US market is open (for checks several times a day)")
+        else:
+            p.add_argument("--every", type=int, help="check every N minutes while the market is open")
         p.set_defaults(fn=fn)
 
     sub.add_parser("status").set_defaults(fn=cmd_status)
