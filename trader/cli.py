@@ -121,6 +121,13 @@ def _run(cfg: Config, args) -> None:
             return
     if getattr(args, "wait", False):
         wait_until(cfg.run_at, cfg.timezone)
+    if cfg.mode == "daytrade":
+        if not args.dry_run:
+            inside, why = in_paper_window(cfg, exchange_today(cfg.timezone))
+            if not inside:
+                print(f"Not trading: {why}")
+                return
+        return _run_daytrade(cfg, args)
     whitelist = cfg.universe()
     md = load_market(cfg, whitelist, args)
     md.live = True
@@ -181,10 +188,11 @@ def window_summary(equity: list[float], budget: float, days: int = 10, target_pc
         return f"Two-week windows: fewer than {days} trading days, nothing to show."
     s = sorted(r)
     med = s[len(s) // 2] if len(s) % 2 else (s[len(s) // 2 - 1] + s[len(s) // 2]) / 2
-    hits = sum(1 for x in r if x * 100 >= target_pct - 1e-9)
+    target_usd = budget * target_pct / 100
+    hits = sum(1 for i in range(len(equity) - days) if equity[i + days] - equity[i] >= target_usd - 1e-9)
     return (f"Every {days}-trading-day window ({len(r)} windows): best {max(r):+.2%}   worst {min(r):+.2%}   "
             f"median {med:+.2%}\n"
-            f"Windows at {target_pct:+.0f}% or more (${budget * target_pct / 100:,.0f} on ${budget:,.0f}): "
+            f"Windows that made ${target_usd:,.0f} or more ({target_pct:.0f}% of ${budget:,.0f}): "
             f"{hits} of {len(r)}")
 
 
@@ -334,9 +342,80 @@ def cmd_backtest(cfg: Config, args) -> None:
           f"profit factor {sum(wins) / max(1e-9, -sum(losses)):.2f}" if closed else "Closed trades  0")
     print(f"Stop-loss exits {sum(1 for f in fills if f['kind'] == 'stop')}   "
           f"commissions ${sum(f['commission'] for f in fills):,.2f}")
+    if closed:
+        print(f"Avg win ${sum(wins) / max(1, len(wins)):,.2f}   avg loss ${sum(losses) / max(1, len(losses)):,.2f}")
+    day_pnl = [b - a for a, b in zip(curve, curve[1:])]
+    print(f"Worst day ${min(day_pnl, default=0):+,.2f}   best day ${max(day_pnl, default=0):+,.2f}")
     print(window_summary(curve, cfg.budget))
     print(f"Details: {out_dir}/ (trades.csv, equity.csv, journal.jsonl)")
     print("Note: the pool is TODAY's S&P 500 (survivorship bias), so results look a bit better than reality.")
+
+
+def dt_config(cfg: Config):
+    """Day-trading settings: the same $ limits as the rest of the bot, plus the daytrade section."""
+    from .daytrade import DTConfig
+
+    L = cfg.limits
+    known = set(DTConfig.__dataclass_fields__)
+    extra = {k: v for k, v in cfg.daytrade.items() if k in known and k != "pool"}
+    return DTConfig(budget=cfg.budget, risk_per_trade_usd=L.risk_per_trade_pct / 100 * cfg.budget,
+                    daily_loss_usd=L.max_daily_loss_pct / 100 * cfg.budget, max_trades=L.max_trades_per_day,
+                    commission_per_share=cfg.commission_per_share, min_commission=cfg.min_commission,
+                    slippage_pct=cfg.slippage_pct, **extra)
+
+
+def dt_pool(cfg: Config) -> list[str]:
+    pool = cfg.daytrade.get("pool") or ["SPY", "QQQ"]
+    if pool == "sp500":
+        return cfg.universe()
+    return [s.upper() for s in pool]
+
+
+def cmd_daytrade_backtest(cfg: Config, args) -> None:
+    """Replay the day-trading rules on 5-minute bars (Yahoo keeps about 60 days of them)."""
+    from .daytrade import backtest, load_intraday, summarize, synthetic_intraday
+
+    dtc = dt_config(cfg)
+    if args.no_short:
+        dtc.allow_short = False
+    pool = dt_pool(cfg)
+    if args.synthetic:
+        frames = synthetic_intraday(pool[:8], days=30)
+    else:
+        print(f"Downloading 5-minute bars for {len(pool)} symbols, last {args.days} days ...")
+        frames = load_intraday(pool, days=args.days)
+    t = backtest(dtc, frames, log=print if args.verbose else None)
+    out = Path(cfg.data_dir) / f"daytrade_backtest_{date.today()}"
+    out.mkdir(parents=True, exist_ok=True)
+    for name, rows in (("trades.csv", t.s.trades), ("days.csv", t.s.days)):
+        with (out / name).open("w", newline="", encoding="utf-8-sig") as fh:
+            if rows:
+                w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+                w.writeheader()
+                w.writerows(rows)
+    print(f"\n=== Day-trading backtest ({'long + short' if dtc.allow_short else 'long only'}, "
+          f"${dtc.risk_per_trade_usd:,.0f} per trade, ${dtc.daily_loss_usd:,.0f} a day) ===")
+    print(summarize(t))
+    print(f"Details: {out}/ (trades.csv, days.csv)")
+
+
+def _run_daytrade(cfg: Config, args) -> None:
+    """One check of the day-trading demo account (simulator only)."""
+    from .daytrade import live_step, summarize
+
+    if cfg.broker != "sim":
+        sys.exit("Day-trading mode runs in the simulator only (broker: sim).")
+    if args.dry_run or getattr(args, "last_day", False):
+        print("Day-trading mode: test run, nothing traded. Use `daytrade-backtest` to see how the rules do.")
+        return
+    path = Path(cfg.data_dir) / "daytrade.json"
+    print(f"=== {exchange_today(cfg.timezone)}  mode=daytrade  broker=sim ===")
+    t = live_step(dt_config(cfg), dt_pool(cfg), path)
+    print(f"Equity ${t.equity({}):,.2f}   open positions {len(t.s.positions)}   trades today {t.s.trades_today}")
+    if t.s.days:
+        rep = Path(cfg.data_dir) / "reports" / "daytrade.txt"
+        rep.parent.mkdir(parents=True, exist_ok=True)
+        rep.write_text(summarize(t) + "\n", encoding="utf-8")
 
 
 def cmd_chat(cfg: Config, args) -> None:
@@ -394,6 +473,12 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--yes", action="store_true", help="confirm paid Claude calls")
     p.add_argument("-v", "--verbose", action="store_true")
     p.set_defaults(fn=cmd_backtest)
+
+    p = sub.add_parser("daytrade-backtest", help="test the day-trading rules on recent 5-minute bars")
+    p.add_argument("--days", type=int, default=59, help="how far back (Yahoo keeps about 60 days)")
+    p.add_argument("--no-short", action="store_true", help="long trades only")
+    p.add_argument("--verbose", action="store_true")
+    p.set_defaults(fn=cmd_daytrade_backtest)
 
     sub.add_parser("chat", help="talk with the bot about the portfolio (read-only)").set_defaults(fn=cmd_chat)
     sub.add_parser("update-universe").set_defaults(fn=cmd_update_universe)

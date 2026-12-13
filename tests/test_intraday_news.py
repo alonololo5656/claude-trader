@@ -131,5 +131,5 @@ def test_two_week_windows():
     r = window_returns(eq, 10)
     assert len(r) == 11 and abs(r[0] - 0.10) < 1e-9
     text = window_summary(eq, 1000.0)
-    assert "11 windows" in text and "0 of 11" in text           # +10% to +9% per window: never +20%
+    assert "11 windows" in text and "0 of 11" in text           # +$100 per window: never +$200
     assert "fewer than" in window_summary([1000.0] * 5, 1000.0)

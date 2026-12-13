@@ -42,6 +42,7 @@ class Config:
     paper_start: str = ""          # paper test window (YYYY-MM-DD, inclusive); empty = always trade
     paper_end: str = ""
     mode: str = "swing"
+    daytrade: dict = field(default_factory=dict)   # settings for day-trading mode (see config.yaml)
     ibkr_host: str = "127.0.0.1"
     ibkr_paper_port: int = 7497
     ibkr_live_port: int = 7496
@@ -103,6 +104,7 @@ def load_config(path: str | Path = "config.yaml") -> Config:
     c.paper_start = str(pt.get("start") or "")
     c.paper_end = str(pt.get("end") or "")
     c.mode = str(pt.get("mode") or c.mode)
+    c.daytrade = dict(raw.get("daytrade") or {})
     ib = raw.get("ibkr", {})
     c.ibkr_host = ib.get("host", c.ibkr_host)
     c.ibkr_paper_port = int(ib.get("paper_port", c.ibkr_paper_port))

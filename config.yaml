@@ -59,3 +59,14 @@ paper_test:
   start: 2026-12-14
   end: 2026-12-28
   mode: swing                  # swing = עסקאות של שעות עד שבועות. ישתנה ל-daytrade כשהמצב הזה יהיה מוכן
+
+# ---- מצב מסחר יומי (daytrade) - בסימולטור בלבד ----
+# נכנס ויוצא באותו יום, לא מחזיק מניות בלילה. חשבון דמו נפרד: data/daytrade.json
+# אסטרטגיה: פריצה של טווח 15 הדקות הראשונות, לונג או שורט, stop בצד השני של הטווח.
+daytrade:
+  allow_short: true            # מכירה בחסר. רק בסימולטור: בכסף אמיתי זה דורש חשבון מרג'ין
+  target_r: 2.0                # יעד רווח = פי 2 מהסיכון
+  last_entry: "15:00"          # אין כניסות חדשות אחרי השעה הזו (ניו יורק)
+  flat_at: "15:55"             # סוגר הכול מהשעה הזו
+  pool: [SPY, QQQ, IWM, AAPL, MSFT, NVDA, AMZN, META, GOOGL, TSLA, AMD, AVGO, NFLX, JPM, BAC, XOM,
+         UNH, LLY, COST, WMT, PLTR, MU, INTC, CRM, ORCL, ADBE, UBER, COIN, SMCI, BA, DIS, NKE]
