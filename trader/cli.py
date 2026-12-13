@@ -128,10 +128,18 @@ def _run(cfg: Config, args) -> None:
     if getattr(args, "last_day", False):  # test on a weekend/holiday: replay the last trading day, never trade
         md.as_of = md.frames["SPY"].index[-1].date()
         args.dry_run = True
+    if not args.dry_run:
+        inside, why = in_paper_window(cfg, md.as_of)
+        if not inside:
+            print(f"Not trading: {why}")
+            if cfg.paper_end and str(md.as_of) > cfg.paper_end:
+                write_paper_summary(cfg)
+            return
     broker = make_broker(cfg, md)
     brain = make_brain(args.brain or "claude", cfg.model, cfg.effort)
     journal = Journal(cfg.data_dir)
-    print(f"=== {md.as_of}  brain={brain.name}  broker={cfg.broker}{'  DRY-RUN' if args.dry_run else ''} ===")
+    print(f"=== {md.as_of}  brain={brain.name}  mode={cfg.mode}  broker={cfg.broker}"
+          f"{'  DRY-RUN' if args.dry_run else ''} ===")
     try:
         news_fn = None
         if not args.synthetic:
@@ -147,6 +155,59 @@ def _run(cfg: Config, args) -> None:
             rep.write_text(text, encoding="utf-8")
     finally:
         broker.close()
+    if not args.dry_run and cfg.paper_end and str(md.as_of) >= cfg.paper_end:
+        write_paper_summary(cfg)
+
+
+def in_paper_window(cfg: Config, day) -> tuple[bool, str]:
+    """The two-week demo test trades only between paper_test.start and .end (inclusive)."""
+    d = str(day)
+    if cfg.paper_start and d < cfg.paper_start:
+        return False, f"the paper test starts on {cfg.paper_start}"
+    if cfg.paper_end and d > cfg.paper_end:
+        return False, f"the paper test ended on {cfg.paper_end}"
+    return True, ""
+
+
+def window_returns(equity: list[float], days: int = 10) -> list[float]:
+    """Return (as a fraction) over every rolling window of `days` trading days.
+    equity[0] is the start (before day 1), equity[i] the close of trading day i."""
+    return [equity[i + days] / equity[i] - 1 for i in range(len(equity) - days) if equity[i] > 0]
+
+
+def window_summary(equity: list[float], budget: float, days: int = 10, target_pct: float = 20.0) -> str:
+    r = window_returns(equity, days)
+    if not r:
+        return f"Two-week windows: fewer than {days} trading days, nothing to show."
+    s = sorted(r)
+    med = s[len(s) // 2] if len(s) % 2 else (s[len(s) // 2 - 1] + s[len(s) // 2]) / 2
+    hits = sum(1 for x in r if x * 100 >= target_pct - 1e-9)
+    return (f"Every {days}-trading-day window ({len(r)} windows): best {max(r):+.2%}   worst {min(r):+.2%}   "
+            f"median {med:+.2%}\n"
+            f"Windows at {target_pct:+.0f}% or more (${budget * target_pct / 100:,.0f} on ${budget:,.0f}): "
+            f"{hits} of {len(r)}")
+
+
+def write_paper_summary(cfg: Config) -> None:
+    """Final report of the paper test: start vs end, trades, every day's equity."""
+    j = Journal(cfg.data_dir)
+    rows = [r for r in j.equity_rows() if (not cfg.paper_start or r["date"] >= cfg.paper_start)
+            and (not cfg.paper_end or r["date"] <= cfg.paper_end)]
+    out = Path(cfg.data_dir) / "reports" / "paper_test.txt"
+    if not rows or out.exists():
+        return
+    trades = [t for t in j.trade_rows() if cfg.paper_start <= t.get("date", "")[:10] <= (cfg.paper_end or "9999")]
+    pnl = [float(t["realized_pnl"]) for t in trades if t.get("realized_pnl") not in (None, "")]
+    end_eq = float(rows[-1]["equity"])
+    lines = [f"Paper test {cfg.paper_start} .. {cfg.paper_end}  (mode: {cfg.mode})",
+             f"Start ${cfg.budget:,.2f}   end ${end_eq:,.2f}   ({end_eq / cfg.budget - 1:+.2%}, "
+             f"${end_eq - cfg.budget:+,.2f})",
+             f"Closed trades {len(pnl)}   wins {sum(1 for x in pnl if x > 0)}   "
+             f"losses {sum(1 for x in pnl if x <= 0)}", "", "Day          equity"]
+    lines += [f"{r['date']}   ${float(r['equity']):,.2f}" for r in rows]
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    print("\n".join(lines))
 
 
 def cmd_schedule(cfg: Config, args) -> None:
@@ -250,10 +311,12 @@ def cmd_backtest(cfg: Config, args) -> None:
     brain = make_brain(brain_kind, cfg.model, cfg.effort)
     quiet = (lambda *a, **k: None) if not args.verbose else print
     peak, mdd = cfg.budget, 0.0
+    curve = [cfg.budget]
     for i, d in enumerate(days):
         md.as_of = d
         run_day(cfg, md, broker, brain, journal, whitelist, log=quiet)
         eq = broker.get_account().equity
+        curve.append(eq)
         peak, mdd = max(peak, eq), max(mdd, 1 - eq / peak)
         if i % 10 == 0 or i == len(days) - 1:
             print(f"{d}  equity ${eq:,.2f}  positions {len(broker.get_positions())}")
@@ -271,6 +334,7 @@ def cmd_backtest(cfg: Config, args) -> None:
           f"profit factor {sum(wins) / max(1e-9, -sum(losses)):.2f}" if closed else "Closed trades  0")
     print(f"Stop-loss exits {sum(1 for f in fills if f['kind'] == 'stop')}   "
           f"commissions ${sum(f['commission'] for f in fills):,.2f}")
+    print(window_summary(curve, cfg.budget))
     print(f"Details: {out_dir}/ (trades.csv, equity.csv, journal.jsonl)")
     print("Note: the pool is TODAY's S&P 500 (survivorship bias), so results look a bit better than reality.")
 

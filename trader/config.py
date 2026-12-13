@@ -39,6 +39,9 @@ class Config:
     timezone: str = "America/New_York"
     run_at: str = "10:00"
     check_every_minutes: int = 0   # 0 = once a day at run_at; e.g. 60 = every hour while the market is open
+    paper_start: str = ""          # paper test window (YYYY-MM-DD, inclusive); empty = always trade
+    paper_end: str = ""
+    mode: str = "swing"
     ibkr_host: str = "127.0.0.1"
     ibkr_paper_port: int = 7497
     ibkr_live_port: int = 7496
@@ -96,6 +99,10 @@ def load_config(path: str | Path = "config.yaml") -> Config:
     c.timezone = sch.get("timezone", c.timezone)
     c.run_at = str(sch.get("run_at", c.run_at))
     c.check_every_minutes = int(sch.get("check_every_minutes", c.check_every_minutes) or 0)
+    pt = raw.get("paper_test") or {}
+    c.paper_start = str(pt.get("start") or "")
+    c.paper_end = str(pt.get("end") or "")
+    c.mode = str(pt.get("mode") or c.mode)
     ib = raw.get("ibkr", {})
     c.ibkr_host = ib.get("host", c.ibkr_host)
     c.ibkr_paper_port = int(ib.get("paper_port", c.ibkr_paper_port))

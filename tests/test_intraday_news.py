@@ -105,3 +105,31 @@ def test_fetch_headlines_keeps_recent_newest_first_and_skips_errors():
     titles = [i["title"] for i in out["AAA"]]
     assert titles[0] == "this morning" and "old news" not in titles
     assert all(len(t) <= 200 for t in titles)
+
+
+# ---- config: $50 per trade, the two-week paper test ------------------------------------
+
+def test_config_risk_and_paper_window():
+    from trader.cli import in_paper_window
+    from trader.config import load_config
+
+    cfg = load_config("config.yaml")
+    assert cfg.limits.risk_per_trade_pct / 100 * cfg.budget == 50.0   # $50 per trade on $1,000
+    assert cfg.limits.max_daily_loss_pct / 100 * cfg.budget == 100.0  # $100 a day, from the original budget
+    assert cfg.limits.max_trades_per_day == 2
+    assert cfg.limits.max_position_pct == 100.0                        # a trade may use the whole budget, no more
+    assert cfg.paper_start == "2026-12-14" and cfg.paper_end == "2026-12-28"
+    assert not in_paper_window(cfg, "2026-12-11")[0]
+    assert in_paper_window(cfg, "2026-12-14")[0] and in_paper_window(cfg, "2026-12-28")[0]
+    assert not in_paper_window(cfg, "2026-12-29")[0]
+
+
+def test_two_week_windows():
+    from trader.cli import window_returns, window_summary
+
+    eq = [1000.0] + [1000.0 + 10 * i for i in range(1, 21)]   # +$10 a day for 20 days
+    r = window_returns(eq, 10)
+    assert len(r) == 11 and abs(r[0] - 0.10) < 1e-9
+    text = window_summary(eq, 1000.0)
+    assert "11 windows" in text and "0 of 11" in text           # +10% to +9% per window: never +20%
+    assert "fewer than" in window_summary([1000.0] * 5, 1000.0)

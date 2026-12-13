@@ -142,5 +142,6 @@ def run_day(cfg: Config, md: MarketData, broker: Broker, brain: Brain, journal: 
         acct = broker.get_account()
         journal.equity(date=today, equity=round(acct.equity, 2), cash=round(acct.cash, 2),
                        exposure=round(acct.positions_value, 2), spy_close=md.price_now("SPY") or "")
+    entry["mode"] = getattr(cfg, "mode", "swing")
     journal.day(entry)
     return entry
