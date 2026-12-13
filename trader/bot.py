@@ -17,7 +17,7 @@ from .config import Config
 from .data import MarketData, indicators, screen
 from .executor import execute
 from .journal import Journal
-from .risk import RiskContext, daily_loss_hit, validate
+from .risk import RiskContext, daily_loss_cap, daily_loss_hit, loss_today, open_risk, validate
 
 
 def position_view(cfg: Config, md: MarketData, broker: Broker) -> dict:
@@ -55,9 +55,11 @@ def run_day(cfg: Config, md: MarketData, broker: Broker, brain: Brain, journal: 
     acct = broker.get_account()
     positions = broker.get_positions()
     prev_eq = journal.prev_equity(today)
-    halt = daily_loss_hit(acct.equity, prev_eq, cfg.limits.max_daily_loss_pct)
+    loss_cap = daily_loss_cap(cfg.budget, cfg.limits.max_daily_loss_pct)
+    lost = loss_today(acct.equity, prev_eq)
+    halt = daily_loss_hit(acct.equity, prev_eq, cfg.limits.max_daily_loss_pct, cfg.budget)
     if halt:
-        log(f"  !! down {acct.equity / prev_eq - 1:.2%} since last run: daily loss limit, no new trades today")
+        log(f"  !! lost ${lost:,.2f} since last run (limit ${loss_cap:,.2f}): no new trades today")
     trades_today = journal.trades_on(today)
 
     # 4. screener over the whole whitelist
@@ -66,6 +68,7 @@ def run_day(cfg: Config, md: MarketData, broker: Broker, brain: Brain, journal: 
         ind["sector"] = cfg.sectors.get(s, "")
     pos_view = position_view(cfg, md, broker)
     risk_cap = cfg.limits.risk_per_trade_pct / 100 * min(acct.equity, cfg.budget)
+    open_risk_usd = sum(max(0.0, (v["price"] - (v["stop_price"] or 0.0)) * v["qty"]) for v in pos_view.values())
     exposure = acct.positions_value
 
     snapshot = {
@@ -81,6 +84,10 @@ def run_day(cfg: Config, md: MarketData, broker: Broker, brain: Brain, journal: 
             "max_stop_distance_pct": cfg.limits.max_stop_distance_pct,
             "trades_left_today": 0 if halt else max(0, cfg.limits.max_trades_per_day - trades_today),
             "daily_loss_limit_hit": halt,
+            "daily_loss_limit_usd": round(loss_cap, 2),
+            "lost_today_usd": round(lost, 2),
+            "open_risk_at_stops_usd": round(open_risk_usd, 2),
+            "risk_room_for_new_buys_usd": round(max(0.0, loss_cap - lost - open_risk_usd), 2),
         },
         "positions": pos_view,
         "candidates": candidates,
@@ -102,7 +109,8 @@ def run_day(cfg: Config, md: MarketData, broker: Broker, brain: Brain, journal: 
         prices = broker.get_prices(sorted({d.symbol.upper() for d in reply.decisions} | set(positions)))
         ctx = RiskContext(budget=cfg.budget, equity=acct.equity, cash=acct.cash, positions=positions,
                           prices=prices, whitelist=set(whitelist), limits=cfg.limits, trades_today=trades_today,
-                          daily_loss_halt=halt, slippage_pct=cfg.slippage_pct)
+                          daily_loss_halt=halt, slippage_pct=cfg.slippage_pct,
+                          daily_risk_room=max(0.0, loss_cap - lost))
         verdict = validate(reply.decisions, ctx)
         for d, why in verdict.rejected:
             log(f"  REJECTED {d.action} {d.symbol}: {why}")

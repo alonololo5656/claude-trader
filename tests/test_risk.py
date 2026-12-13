@@ -121,9 +121,48 @@ def test_daily_loss_halt_blocks_buys_and_sells_but_not_raising_stops():
 
 
 def test_daily_loss_detection():
-    assert daily_loss_hit(9_700, 10_000, 3.0)
-    assert not daily_loss_hit(9_701, 10_000, 3.0)
-    assert not daily_loss_hit(9_000, None, 3.0)
+    assert daily_loss_hit(9_700, 10_000, 3.0, 10_000)
+    assert not daily_loss_hit(9_701, 10_000, 3.0, 10_000)
+    assert not daily_loss_hit(9_000, None, 3.0, 10_000)
+
+
+def test_daily_loss_is_measured_against_the_original_budget_not_profits():
+    # $1,000 budget grew to $1,500. 3% of the ORIGINAL budget = $30, not 3% of $1,500 = $45.
+    assert daily_loss_hit(1_470, 1_500, 3.0, 1_000)
+    assert not daily_loss_hit(1_471, 1_500, 3.0, 1_000)
+
+
+def test_new_buy_must_fit_the_daily_loss_room():
+    # $1,000 budget, whole budget allowed per trade, $30 a day. Entry 100, stop 98 -> $2/share.
+    lim = Limits(max_position_pct=100.0)
+    base = dict(budget=1_000, equity=1_000, cash=1_100, limits=lim)
+    # 2% rule alone: $20 / $2 = 10 shares. Room $30 -> still 10.
+    v = validate([D("AAA", "BUY", stop=98)], ctx(**base, daily_risk_room=30.0))
+    assert v.approved[0].order.qty == 10
+    # Only $12 of room left today -> 6 shares ($12 risk).
+    v = validate([D("AAA", "BUY", stop=98)], ctx(**base, daily_risk_room=12.0))
+    assert v.approved[0].order.qty == 6
+    # A held position already risks $25 at its stop -> only $5 room -> 2 shares.
+    pos = {"CCC": held("CCC", 25, 20, stop=19)}  # price 20, stop 19 -> $25 at risk
+    v = validate([D("AAA", "BUY", stop=98)], ctx(**{**base, "cash": 500}, positions=pos, daily_risk_room=30.0))
+    assert v.approved[0].order.qty == 2
+
+
+def test_two_buys_in_one_day_share_the_daily_room():
+    lim = Limits(max_position_pct=100.0)
+    v = validate([D("AAA", "BUY", stop=98), D("BBB", "BUY", stop=49)],
+                 ctx(budget=1_000, equity=1_000, cash=1_000, limits=lim, daily_risk_room=30.0))
+    # First BUY takes $20 of risk, so the second fits only $10 ($1/share -> 10 shares).
+    risks = sorted(a.risk_usd for a in v.approved)
+    assert sum(risks) <= 30.0 + 1e-9
+
+
+def test_a_trade_never_exceeds_the_budget():
+    # Tight stop: the 2% rule would allow 200 shares ($20,000), but the budget is $1,000.
+    lim = Limits(max_position_pct=100.0, min_stop_distance_pct=0.05)
+    v = validate([D("AAA", "BUY", stop=99.9)], ctx(budget=1_000, equity=1_000, cash=5_000, limits=lim))
+    o = v.approved[0].order
+    assert o.qty * 100 <= 1_000
 
 
 # ---- whitelist, shorting, duplicates ---------------------------------------------

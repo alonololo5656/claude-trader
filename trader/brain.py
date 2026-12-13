@@ -41,6 +41,8 @@ propose decisions that satisfy all of them:
 - Risk per trade: (price - stop_loss) * qty <= risk_per_trade_usd. Set qty = 0 and the code buys the
   largest quantity that fits every rule. This is the recommended way.
 - A position may not exceed max_position_usd, and total stock exposure may not exceed the budget.
+- Daily loss: the account may lose at most daily_loss_limit_usd per day. So a new BUY's risk, added to the
+  risk already open at the stops of held positions, must fit in risk_room_for_new_buys_usd.
 - At most trades_left_today BUY + SELL decisions. Stop-loss exits don't count. MOVE_STOP and HOLD are free.
 - One position per symbol: no BUY of a symbol you already hold.
 - MOVE_STOP may only RAISE the stop of a held position, and must stay below the current price.

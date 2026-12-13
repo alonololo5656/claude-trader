@@ -34,6 +34,8 @@ class RiskContext:
     limits: Limits
     trades_today: int = 0           # BUY/SELL already done today (stop exits not counted)
     daily_loss_halt: bool = False   # True once the daily loss limit was hit
+    daily_risk_room: float | None = None  # $ that may still be lost today (None = no cap). New BUYs must fit:
+                                          # open risk at the stops + the new trade's risk <= this room
     slippage_pct: float = 0.05      # used to estimate the real fill price
 
 
@@ -62,8 +64,20 @@ def max_buy_qty(ctx: RiskContext, price: float, stop: float, exposure: float, ca
         "budget exposure cap": (ctx.budget - exposure) / est,
         "available cash": (cash - 5.0) / est,  # $5 buffer for the commission
     }
+    if ctx.daily_risk_room is not None:
+        caps["daily loss room"] = (ctx.daily_risk_room - open_risk(ctx)) / risk_per_share
     name = min(caps, key=caps.get)
     return max(0, math.floor(caps[name])), name
+
+
+def open_risk(ctx: RiskContext) -> float:
+    """$ lost if every held position fell to its stop right now (no stop = the whole position)."""
+    total = 0.0
+    for s, p in ctx.positions.items():
+        price = ctx.prices.get(s, p.avg_cost)
+        floor = p.stop_price if p.stop_price is not None else 0.0
+        total += max(0.0, (price - floor) * p.qty)
+    return total
 
 
 def validate(decisions: list[Decision], ctx: RiskContext) -> Verdict:
@@ -158,9 +172,21 @@ def validate(decisions: list[Decision], ctx: RiskContext) -> Verdict:
         exposure += qty * est
         cash -= qty * est
         trades_left -= 1
+        if ctx.daily_risk_room is not None:
+            ctx.daily_risk_room -= risk_usd
     return v
 
 
-def daily_loss_hit(equity_now: float, equity_prev: float | None, limit_pct: float) -> bool:
-    """True if the account fell limit_pct or more since the previous run (the start of the day)."""
-    return bool(equity_prev) and (equity_now / equity_prev - 1) * 100 <= -limit_pct
+def daily_loss_cap(budget: float, limit_pct: float) -> float:
+    """The most the account may lose in one day, in $: limit_pct of the ORIGINAL budget (not of profits)."""
+    return limit_pct / 100 * budget
+
+
+def loss_today(equity_now: float, equity_prev: float | None) -> float:
+    """$ lost since the previous run (the start of the day). 0 when flat or up, or on the first run."""
+    return max(0.0, equity_prev - equity_now) if equity_prev else 0.0
+
+
+def daily_loss_hit(equity_now: float, equity_prev: float | None, limit_pct: float, budget: float) -> bool:
+    """True once today's loss reaches limit_pct of the original budget (e.g. 3% of $1,000 = $30)."""
+    return bool(equity_prev) and loss_today(equity_now, equity_prev) >= daily_loss_cap(budget, limit_pct) - 1e-9
