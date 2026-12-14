@@ -1,4 +1,4 @@
-# Runs the bot in GitHub's cloud every hour while the US market is open, even when your computer is off.
+# Runs the bot in GitHub's cloud every 30 minutes while the US market is open, even when your computer is off.
 # Results (account, trades, reports) are committed back to this repo after each run.
 #
 # Setup (once): repo Settings > Secrets and variables > Actions > New repository secret
@@ -18,9 +18,9 @@ on:
   workflow_dispatch:            # the "Run workflow" button on GitHub
     inputs:
       mode:
-        description: "test = last trading day, no trades | dry-run = today, no trades | run = real (simulated) trading | backtest = both modes on past prices, nothing saved"
+        description: "test = last trading day, no trades | dry-run = today, no trades | run = one simulated trading check | session = a check every 30 minutes until the market closes | backtest = both modes on past prices, nothing saved"
         type: choice
-        options: [test, dry-run, run, backtest]
+        options: [test, dry-run, run, session, backtest]
         default: test
 
 permissions:
@@ -33,7 +33,8 @@ concurrency:
 jobs:
   trade:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # A session keeps checking until the market closes (GitHub allows up to 6 hours).
+    timeout-minutes: ${{ github.event.inputs.mode == 'session' && 355 || 30 }}
     steps:
       - uses: actions/checkout@v4
 
@@ -74,6 +75,24 @@ jobs:
           fi
           if [ "${{ github.event_name }}" = "schedule" ]; then
             python -m trader run --if-market-open --brain $BRAIN
+          elif [ "$MODE" = "session" ]; then
+            # Check every 30 minutes until the market closes, and save after every check,
+            # so nothing is lost if the job stops early.
+            git config user.name "trader-bot"
+            git config user.email "trader-bot@users.noreply.github.com"
+            while true; do
+              python -m trader run --if-market-open --brain $BRAIN || true
+              for f in data/sim.db data/daytrade.json data/journal.jsonl data/reports data/*.csv; do
+                if [ -e "$f" ]; then git add -f "$f"; fi
+              done
+              if ! git diff --cached --quiet; then
+                git commit -q -m "Bot check $(date -u +%Y-%m-%dT%H:%MZ)"
+                git pull -q --rebase origin main && git push -q || echo "Could not save this check."
+              fi
+              OPEN=$(python -c "from trader.data import market_open_now; print(market_open_now()[0])")
+              if [ "$OPEN" != "True" ]; then echo "Market closed: session over."; break; fi
+              sleep 1800
+            done
           elif [ "$MODE" = "run" ]; then
             python -m trader run --brain $BRAIN
           elif [ "$MODE" = "backtest" ]; then
