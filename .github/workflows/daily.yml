@@ -91,7 +91,11 @@ jobs:
         run: |
           git config user.name "trader-bot"
           git config user.email "trader-bot@users.noreply.github.com"
-          git add -f data/sim.db data/daytrade.json data/*.csv data/journal.jsonl data/reports 2>/dev/null || true
+          # Add each file on its own: one missing file (like data/daytrade.json in swing mode)
+          # must not stop the others from being saved.
+          for f in data/sim.db data/daytrade.json data/journal.jsonl data/reports data/*.csv; do
+            if [ -e "$f" ]; then git add -f "$f"; fi
+          done
           if git diff --cached --quiet; then
             echo "Nothing new to save."
           else
