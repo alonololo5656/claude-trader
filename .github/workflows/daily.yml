@@ -7,13 +7,14 @@ name: daily-trading
 
 on:
   schedule:
-    # Every hour while the US market is open. GitHub cron is in UTC and New York shifts by an
-    # hour with daylight saving, so this fires 13:45-20:45 UTC and --if-market-open skips the
-    # times when the market is closed (09:40-16:00 New York counts). About 7 checks a day.
-    # GitHub may start a scheduled run a few minutes late. For checks every few minutes,
-    # run `python -m trader schedule` on a computer that stays on.
-    # Free minutes: a private repo gets 2,000 a month; this uses roughly 400-600.
-    - cron: "45 13-20 * * 1-5"
+    # Every 30 minutes while the US market is open. GitHub cron is in UTC and New York shifts by
+    # an hour with daylight saving, so this fires 13:15-21:45 UTC and --if-market-open skips the
+    # times when the market is closed (09:40-16:00 New York counts). About 13 checks a day.
+    # GitHub may start a scheduled run late, or skip one when it's busy; the next one catches up.
+    # For checks every few minutes, run `python -m trader schedule` on a computer that stays on.
+    # Free minutes: unlimited for a public repo; a private repo gets 2,000 a month and this uses
+    # roughly 800-1,000.
+    - cron: "15,45 13-21 * * 1-5"
   workflow_dispatch:            # the "Run workflow" button on GitHub
     inputs:
       mode:
