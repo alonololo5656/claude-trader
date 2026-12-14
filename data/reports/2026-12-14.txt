@@ -1,11 +1,11 @@
 === Daily report 2026-12-14 ===
-Equity        $995.61   (day +0.00%)
-Since start   -0.44%   (from $1,000 on 2026-12-14)
+Equity        $994.40   (day +0.00%)
+Since start   -0.56%   (from $1,000 on 2026-12-14)
 SPY           +0.00% since start, +0.00% today
-vs SPY        -0.44% (bot minus SPY)
-Cash $214.85   in stocks $780.77
-  SN         2 sh  cost   242.33  now   240.47  stop   221.25  P&L -0.77%
-  BIIB       1 sh  cost   300.49  now   299.83  stop   274.38  P&L -0.22%
+vs SPY        -0.56% (bot minus SPY)
+Cash $214.85   in stocks $779.55
+  SN         2 sh  cost   242.33  now   239.22  stop   221.25  P&L -1.28%
+  BIIB       1 sh  cost   300.49  now   301.11  stop   274.38  P&L +0.21%
 Today's decisions:
   BUY       SN     qty     2  [yes]  top momentum, 2xATR stop
   BUY       BIIB   qty     1  [yes]  top momentum, 2xATR stop
