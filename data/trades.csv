@@ -4,3 +4,5 @@
 2026-12-15,PTC,BUY,0,,194.92,"top momentum, 2xATR stop",no (rejected: stop distance 0.8% outside 1.0-15.0%),
 2026-12-15,CBOE,BUY,0,,346.1,"top momentum, 2xATR stop",no (rejected: not even 1 share fits (budget exposure cap)),
 2026-12-15,SN,MOVE_STOP,,,226.88,trail,yes,
+2026-12-15,PTC,BUY,0,,194.96,"top momentum, 2xATR stop",no (rejected: stop distance 0.8% outside 1.0-15.0%),
+2026-12-15,CBOE,BUY,0,,346.92,"top momentum, 2xATR stop",no (rejected: not even 1 share fits (available cash)),
