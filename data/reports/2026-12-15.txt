@@ -1,14 +1,16 @@
 === Daily report 2026-12-15 ===
-Equity        $998.96   (day +0.46%)
-Since start   -0.10%   (from $1,000 on 2026-12-14)
-SPY           -0.41% since start, -0.41% today
-vs SPY        +0.30% (bot minus SPY)
-Cash $214.85   in stocks $784.11
-  SN         2 sh  cost   242.33  now   244.46  stop   226.88  P&L +0.88%
-  BIIB       1 sh  cost   300.49  now   295.20  stop   274.38  P&L -1.76%
+Equity        $1,002.48   (day +0.81%)
+Since start   +0.25%   (from $1,000 on 2026-12-14)
+SPY           -0.47% since start, -0.47% today
+vs SPY        +0.71% (bot minus SPY)
+Cash $214.85   in stocks $787.63
+  SN         2 sh  cost   242.33  now   245.49  stop   226.88  P&L +1.30%
+  BIIB       1 sh  cost   300.49  now   296.65  stop   274.38  P&L -1.28%
 Today's decisions:
   BUY       PTC    qty     0  [no (rejected: stop distance 0.8% outside 1.0-15.0%)]  top momentum, 2xATR stop
   BUY       CBOE   qty     0  [no (rejected: not even 1 share fits (budget exposure cap))]  top momentum, 2xATR stop
   MOVE_STOP SN     qty        [yes]  trail
+  BUY       PTC    qty     0  [no (rejected: stop distance 0.8% outside 1.0-15.0%)]  top momentum, 2xATR stop
+  BUY       CBOE   qty     0  [no (rejected: not even 1 share fits (available cash))]  top momentum, 2xATR stop
   BUY       PTC    qty     0  [no (rejected: stop distance 0.8% outside 1.0-15.0%)]  top momentum, 2xATR stop
   BUY       CBOE   qty     0  [no (rejected: not even 1 share fits (available cash))]  top momentum, 2xATR stop
