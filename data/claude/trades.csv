@@ -1,0 +1,3 @@
+﻿date,symbol,action,qty,price,stop,reason,executed,realized_pnl
+2026-12-15,TLT,BUY,7,82.0712,80.6,Treasuries rising while stocks fall; stop under the Dec 9 low,yes,
+2026-12-15,XLU,BUY,8,42.4162,40.9,Utilities held up on the down day; stop about 3% below,yes,

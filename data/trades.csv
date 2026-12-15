@@ -1,3 +1,6 @@
 ﻿date,symbol,action,qty,price,stop,reason,executed,realized_pnl
 2026-12-14,SN,BUY,2,241.8309,221.25,"top momentum, 2xATR stop",yes,
 2026-12-14,BIIB,BUY,1,299.4897,274.38,"top momentum, 2xATR stop",yes,
+2026-12-15,PTC,BUY,0,,194.92,"top momentum, 2xATR stop",no (rejected: stop distance 0.8% outside 1.0-15.0%),
+2026-12-15,CBOE,BUY,0,,346.1,"top momentum, 2xATR stop",no (rejected: not even 1 share fits (budget exposure cap)),
+2026-12-15,SN,MOVE_STOP,,,226.88,trail,yes,
