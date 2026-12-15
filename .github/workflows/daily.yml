@@ -18,9 +18,9 @@ on:
   workflow_dispatch:            # the "Run workflow" button on GitHub
     inputs:
       mode:
-        description: "test = last trading day, no trades | dry-run = today, no trades | run = one simulated trading check | session = a check every 30 minutes until the market closes | backtest = both modes on past prices, nothing saved"
+        description: "test = last trading day, no trades | dry-run = today, no trades | run = one simulated trading check | session = a check every 30 minutes until the market closes | backtest = both modes on past prices, nothing saved | research = compare every way of trading on past prices, nothing saved"
         type: choice
-        options: [test, dry-run, run, session, backtest]
+        options: [test, dry-run, run, session, backtest, research]
         default: test
 
 permissions:
@@ -35,7 +35,7 @@ jobs:
   trade:
     runs-on: ubuntu-latest
     # A session keeps checking until the market closes (GitHub allows up to 6 hours).
-    timeout-minutes: ${{ github.event.inputs.mode == 'session' && 355 || 30 }}
+    timeout-minutes: ${{ (github.event.inputs.mode == 'session' && 355) || (github.event.inputs.mode == 'research' && 60) || 30 }}
     steps:
       - uses: actions/checkout@v4
 
@@ -129,6 +129,8 @@ jobs:
             done
           elif [ "$MODE" = "run" ]; then
             python -m trader run --brain $BRAIN
+          elif [ "$MODE" = "research" ]; then
+            python scripts/research.py
           elif [ "$MODE" = "backtest" ]; then
             python -m trader backtest --months 6 --brain rules
             python -m trader daytrade-backtest
@@ -140,7 +142,7 @@ jobs:
           fi
 
       - name: Save results to the repo
-        if: always() && steps.gate.outputs.open == 'true' && github.event.inputs.mode != 'backtest'
+        if: always() && steps.gate.outputs.open == 'true' && github.event.inputs.mode != 'backtest' && github.event.inputs.mode != 'research'
         run: |
           git config user.name "trader-bot"
           git config user.email "trader-bot@users.noreply.github.com"
