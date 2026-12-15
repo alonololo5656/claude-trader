@@ -451,7 +451,7 @@ def main(argv: list[str] | None = None) -> None:
     for name, fn in (("run", cmd_run), ("schedule", cmd_schedule)):
         p = sub.add_parser(name)
         p.add_argument("--dry-run", action="store_true", help="decide and show, but place no orders")
-        p.add_argument("--brain", choices=["claude", "rules"])
+        p.add_argument("--brain", choices=["claude", "rules", "plan"])
         if name == "run":
             p.add_argument("--wait", action="store_true", help="wait until run_at (New York time) first")
             p.add_argument("--if-due", action="store_true",
@@ -469,7 +469,7 @@ def main(argv: list[str] | None = None) -> None:
 
     p = sub.add_parser("backtest")
     p.add_argument("--months", type=float, default=6)
-    p.add_argument("--brain", choices=["claude", "rules"])
+    p.add_argument("--brain", choices=["claude", "rules", "plan"])
     p.add_argument("--yes", action="store_true", help="confirm paid Claude calls")
     p.add_argument("-v", "--verbose", action="store_true")
     p.set_defaults(fn=cmd_backtest)

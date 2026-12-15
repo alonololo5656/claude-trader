@@ -98,3 +98,16 @@ def test_two_trades_a_day_at_most():
     for tr in t.s.trades:
         per_day[tr["day"]] = per_day.get(tr["day"], 0) + 1
     assert per_day and max(per_day.values()) <= 2
+
+
+def test_plan_brain_runs_each_decision_once(tmp_path):
+    import json
+    from trader.brain import PlanBrain
+    plan = tmp_path / "plan.json"
+    plan.write_text(json.dumps({"date": "2026-12-15", "market_view": "x",
+        "decisions": [{"symbol": "TLT", "action": "BUY", "qty": 1, "stop_loss": 80, "reason": "r"}]}))
+    b = PlanBrain(str(plan))
+    assert [d.symbol for d in b.decide({"date": "2026-12-15"}).decisions] == ["TLT"]
+    assert b.decide({"date": "2026-12-15"}).decisions == []
+    assert b.decide({"date": "2026-12-16"}).decisions == []
+    assert PlanBrain(str(tmp_path / "none.json")).decide({"date": "2026-12-15"}).decisions == []

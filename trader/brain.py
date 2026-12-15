@@ -9,6 +9,8 @@ Claude never touches the broker. It only proposes; risk.py decides what is allow
 from __future__ import annotations
 
 import json
+import os
+from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, ValidationError
@@ -189,9 +191,42 @@ class RulesBrain(Brain):
         return BrainReply(market_view="rules baseline", decisions=out)
 
 
+class PlanBrain(Brain):
+    """Runs a day's trades written ahead of time in a plan file (JSON).
+
+    {"date": "YYYY-MM-DD", "market_view": "...", "decisions": [{symbol, action, qty, stop_loss, reason}]}
+    Each decision is tried once, on the plan's date only; the usual risk limits still apply.
+    After that the account just keeps its stops.
+    """
+
+    name = "plan"
+
+    def __init__(self, path: str = "data/claude/plan.json"):
+        self.path = Path(path)
+        self.done_path = self.path.with_name("plan_done.json")
+
+    def decide(self, snapshot: dict) -> BrainReply:
+        if not self.path.exists():
+            return BrainReply(market_view="no plan file", decisions=[])
+        plan = json.loads(self.path.read_text(encoding="utf-8"))
+        if str(plan.get("date")) != str(snapshot["date"]):
+            return BrainReply(market_view=f"no plan for {snapshot['date']}", decisions=[])
+        done = json.loads(self.done_path.read_text(encoding="utf-8")) if self.done_path.exists() else []
+        todo = []
+        for i, d in enumerate(plan.get("decisions", [])):
+            key = f"{plan['date']}#{i}"
+            if key not in done:
+                todo.append(Decision(**d))
+                done.append(key)
+        self.done_path.write_text(json.dumps(done), encoding="utf-8")
+        return BrainReply(market_view=plan.get("market_view", "plan"), decisions=todo)
+
+
 def make_brain(kind: str, model: str, effort: str) -> Brain:
     if kind == "claude":
         return ClaudeBrain(model, effort)
     if kind == "rules":
         return RulesBrain()
+    if kind == "plan":
+        return PlanBrain(os.environ.get("TRADER_PLAN", "data/claude/plan.json"))
     raise ValueError(f"unknown brain: {kind}")
