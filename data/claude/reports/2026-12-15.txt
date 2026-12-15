@@ -1,11 +1,11 @@
 === Daily report 2026-12-15 ===
-Equity        $996.55   (day +0.00%)
-Since start   -0.35%   (from $1,000 on 2026-12-15)
+Equity        $997.48   (day +0.00%)
+Since start   -0.25%   (from $1,000 on 2026-12-15)
 SPY           +0.00% since start, +0.00% today
-vs SPY        -0.35% (bot minus SPY)
-Cash $84.17   in stocks $912.38
+vs SPY        -0.25% (bot minus SPY)
+Cash $84.17   in stocks $913.31
   TLT        7 sh  cost    82.21  now    82.25  stop    80.60  P&L +0.04%
-  XLU        8 sh  cost    42.54  now    42.08  stop    40.90  P&L -1.08%
+  XLU        8 sh  cost    42.54  now    42.19  stop    40.90  P&L -0.81%
 Today's decisions:
   BUY       TLT    qty     7  [yes]  Treasuries rising while stocks fall; stop under the Dec 9 low
   BUY       XLU    qty     8  [yes]  Utilities held up on the down day; stop about 3% below
