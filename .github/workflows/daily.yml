@@ -25,6 +25,7 @@ on:
 
 permissions:
   contents: write               # to save the bot's data back to the repo
+  actions: write                # so a long session can start the next session run
 
 concurrency:
   group: trader                 # never two runs at the same time
@@ -65,6 +66,7 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           LIVE_TRADING: "false"
+          GH_TOKEN: ${{ github.token }}   # lets a long session start the next one
           MODE: ${{ github.event.inputs.mode }}
         run: |
           # No API key yet? Run the free rules strategy instead of Claude.
@@ -77,21 +79,51 @@ jobs:
             python -m trader run --if-market-open --brain $BRAIN
           elif [ "$MODE" = "session" ]; then
             # Check every 30 minutes until the market closes, and save after every check,
-            # so nothing is lost if the job stops early.
+            # so nothing is lost if the job stops early. Started before the market opens, it
+            # waits for the open. GitHub stops a job after 6 hours, so near that limit the
+            # session starts a new session run to carry on, and then ends.
             git config user.name "trader-bot"
             git config user.email "trader-bot@users.noreply.github.com"
+            START=$(date +%s)
             while true; do
-              python -m trader run --if-market-open --brain $BRAIN || true
-              for f in data/sim.db data/daytrade.json data/journal.jsonl data/reports data/*.csv; do
-                if [ -e "$f" ]; then git add -f "$f"; fi
-              done
-              if ! git diff --cached --quiet; then
-                git commit -q -m "Bot check $(date -u +%Y-%m-%dT%H:%MZ)"
-                git pull -q --rebase origin main && git push -q || echo "Could not save this check."
+              STATE=$(python - <<'PY'
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+          from trader.data import market_open_now
+          now = datetime.now(ZoneInfo("America/New_York"))
+          first = now.replace(hour=9, minute=40, second=0, microsecond=0)
+          if market_open_now()[0]:
+              print("open")
+          elif now.weekday() < 5 and now < first:
+              print("wait", int((first - now).total_seconds()) + 30)
+          else:
+              print("done")
+          PY
+              )
+              case "$STATE" in
+                done) echo "Market closed: session over."; break ;;
+                open)
+                  python -m trader run --if-market-open --brain $BRAIN || true
+                  for f in data/sim.db data/daytrade.json data/journal.jsonl data/reports data/*.csv; do
+                    if [ -e "$f" ]; then git add -f "$f"; fi
+                  done
+                  if ! git diff --cached --quiet; then
+                    git commit -q -m "Bot check $(date -u +%Y-%m-%dT%H:%MZ)"
+                    git pull -q --rebase origin main && git push -q || echo "Could not save this check."
+                  fi
+                  NAP=1800 ;;
+                wait*)
+                  NAP=${STATE#wait }
+                  echo "Market not open yet: waiting."
+                  if [ "$NAP" -gt 1800 ]; then NAP=1800; fi ;;
+              esac
+              if [ $(( $(date +%s) - START + NAP )) -gt 19800 ]; then
+                echo "Close to GitHub's 6-hour limit: starting a new session run."
+                gh api -X POST "repos/${{ github.repository }}/actions/workflows/daily.yml/dispatches" \
+                  -f ref=main -f 'inputs[mode]=session' || echo "Could not start the next session."
+                break
               fi
-              OPEN=$(python -c "from trader.data import market_open_now; print(market_open_now()[0])")
-              if [ "$OPEN" != "True" ]; then echo "Market closed: session over."; break; fi
-              sleep 1800
+              sleep "$NAP"
             done
           elif [ "$MODE" = "run" ]; then
             python -m trader run --brain $BRAIN
