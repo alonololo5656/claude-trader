@@ -41,3 +41,5 @@
 2026-12-16,BIIB,MOVE_STOP,,,277.72,trail,yes,
 2026-12-16,PTC,BUY,0,,195.07,"top momentum, 2xATR stop",no (rejected: stop distance 0.7% outside 1.0-15.0%),
 2026-12-16,LH,BUY,0,,363.78,"top momentum, 2xATR stop",no (rejected: not even 1 share fits (available cash)),
+2026-12-16,PTC,BUY,0,,195.22,"top momentum, 2xATR stop",no (rejected: stop distance 0.7% outside 1.0-15.0%),
+2026-12-16,LH,BUY,0,,365.07,"top momentum, 2xATR stop",no (rejected: not even 1 share fits (available cash)),
