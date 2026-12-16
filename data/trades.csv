@@ -36,3 +36,6 @@
 2026-12-16,CBOE,BUY,0,,343.65,"top momentum, 2xATR stop",no (rejected: not even 1 share fits (available cash)),
 2026-12-16,PTC,BUY,0,,194.99,"top momentum, 2xATR stop",no (rejected: stop distance 0.7% outside 1.0-15.0%),
 2026-12-16,CBOE,BUY,0,,342.05,"top momentum, 2xATR stop",no (rejected: not even 1 share fits (available cash)),
+2026-12-16,PTC,BUY,0,,194.95,"top momentum, 2xATR stop",no (rejected: stop distance 0.7% outside 1.0-15.0%),
+2026-12-16,LH,BUY,0,,364.1,"top momentum, 2xATR stop",no (rejected: not even 1 share fits (available cash)),
+2026-12-16,BIIB,MOVE_STOP,,,277.72,trail,yes,

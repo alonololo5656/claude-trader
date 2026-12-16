@@ -1,9 +1,9 @@
 === Daily report 2026-12-16 ===
-Equity        $992.37   (day +0.00%)
-Since start   -0.76%   (from $1,000 on 2026-12-16)
+Equity        $983.23   (day +0.00%)
+Since start   -1.68%   (from $1,000 on 2026-12-16)
 SPY           +0.00% since start, +0.00% today
-vs SPY        -0.76% (bot minus SPY)
-Cash $543.23   in stocks $449.14
-  ORCL       4 sh  cost   114.19  now   112.29  stop   101.58  P&L -1.67%
+vs SPY        -1.68% (bot minus SPY)
+Cash $543.23   in stocks $440.00
+  ORCL       4 sh  cost   114.19  now   110.00  stop   101.58  P&L -3.67%
 Today's decisions:
   BUY       ORCL   qty     4  [yes]  good-news gap yesterday, volume 3.0x; stop at its low
