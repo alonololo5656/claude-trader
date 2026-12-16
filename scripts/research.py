@@ -87,6 +87,34 @@ def hold_and_switch(cfg, md, days, label):
     row(f"trend switch ({label})", days[0], days[-1], curve[-1], drawdown(curve), switches, fees)
 
 
+def dip_buy(cfg, md, days, label, sym="SPY"):
+    """Buy a short dip in an uptrend: price above its 200-day average and 2-day RSI under 10,
+    buy at the close; sell at the close when the price is back above its 5-day average."""
+    fee, slip = cfg.min_commission, cfg.slippage_pct / 100
+    cash, q, fees, trades, curve = 1000.0, 0, 0.0, 0, []
+    for d in days:
+        md.as_of = d
+        c = md.bars(sym, 260)["Close"]
+        px = md.close_on(sym, d)
+        if len(c) < 200:
+            curve.append(cash + q * px)
+            continue
+        delta = c.diff().tail(2)
+        up, dn = delta.clip(lower=0).mean(), (-delta.clip(upper=0)).mean()
+        rsi2 = 100.0 if dn == 0 else 100 - 100 / (1 + up / dn)
+        if q == 0 and c.iloc[-1] > c.tail(200).mean() and rsi2 < 10:
+            buy = px * (1 + slip)
+            q = int((cash - fee) // buy)
+            cash -= q * buy + fee
+            fees += fee
+        elif q and c.iloc[-1] > c.tail(5).mean():
+            cash += q * px * (1 - slip) - fee
+            fees += fee
+            q, trades = 0, trades + 1
+        curve.append(cash + q * px)
+    row(f"dip buy {sym} ({label})", days[0], days[-1], curve[-1], drawdown(curve), trades, fees)
+
+
 def intraday(cfg, frames, name, **over):
     from trader.daytrade import backtest
 
@@ -109,7 +137,7 @@ def main():
     cfg = load_config(args.config)
 
     # ---- swing, daily prices
-    symbols = sorted(set(cfg.universe()) | {"SPY", "TLT"})
+    symbols = sorted(set(cfg.universe()) | {"SPY", "TLT", "QQQ"})
     md = load_market(cfg, symbols, args, years=4, cached=True)
     md.live = False
     end = date.today()
@@ -118,6 +146,8 @@ def main():
         if len(days) < 20:
             continue
         hold_and_switch(cfg, md, days, label)
+        dip_buy(cfg, md, days, label, "SPY")
+        dip_buy(cfg, md, days, label, "QQQ")
         swing(cfg, copy.copy(md), days, label)
         print(f"done {label}", flush=True)
 

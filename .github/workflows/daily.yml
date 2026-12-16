@@ -131,6 +131,7 @@ jobs:
             python -m trader run --brain $BRAIN
           elif [ "$MODE" = "research" ]; then
             python scripts/research.py
+            python scripts/news_research.py
           elif [ "$MODE" = "backtest" ]; then
             python -m trader backtest --months 6 --brain rules
             python -m trader daytrade-backtest
