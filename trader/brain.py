@@ -270,6 +270,14 @@ class NewsGapBrain(Brain):
             return BrainReply(market_view="news buys already made today", decisions=out)
         left = snapshot["limits"]["trades_left_today"]
         sigs = self.signals()
+        # Claude's headline check before the open writes veto.json: {"date": ..., "skip": [...], "why": {...}}
+        veto = Path(self.data_dir) / "veto.json"
+        skip = set()
+        if veto.exists():
+            v = json.loads(veto.read_text(encoding="utf-8"))
+            if v.get("date") == today:
+                skip = {str(x).upper() for x in v.get("skip", [])}
+        sigs = [x for x in sigs if x[0] not in skip]
         for sym, vr, low in sigs:
             if left <= 0:
                 break

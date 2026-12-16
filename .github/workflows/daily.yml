@@ -20,7 +20,7 @@ on:
       mode:
         description: "test = last trading day, no trades | dry-run = today, no trades | run = one simulated trading check | session = a check every 30 minutes until the market closes | backtest = both modes on past prices, nothing saved | research = compare every way of trading on past prices, nothing saved"
         type: choice
-        options: [test, dry-run, run, session, backtest, research]
+        options: [test, dry-run, run, session, backtest, research, candidates]
         default: test
 
 permissions:
@@ -131,6 +131,11 @@ jobs:
             done
           elif [ "$MODE" = "run" ]; then
             python -m trader run --brain $BRAIN
+          elif [ "$MODE" = "candidates" ]; then
+            # Before the open: the stocks the news account may buy today, for Claude's headline check
+            mkdir -p data/news
+            python scripts/news_candidates.py > data/news/candidates.json
+            cat data/news/candidates.json
           elif [ "$MODE" = "research" ]; then
             python scripts/research.py
             python scripts/news_research.py

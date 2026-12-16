@@ -140,3 +140,26 @@ def test_newsgap_brain_buys_good_news_once_and_sells_after_20_days(tmp_path):
     (tmp_path / "news_done.json").unlink()
     snap3 = {"date": md.as_of, "positions": held, "limits": {"trades_left_today": 2}}
     assert [d.action for d in b.decide(snap3).decisions] == ["SELL"]
+
+
+def test_newsgap_skips_stocks_on_todays_veto_list(tmp_path):
+    import json
+    from trader.brain import NewsGapBrain
+    from trader.data import MarketData
+    idx = pd.bdate_range("2026-10-01", periods=50)
+    def frame(gap_day=None):
+        rows = []
+        for i, _ in enumerate(idx):
+            o = c = 100.0 + (8 if gap_day is not None and i >= gap_day else 0)
+            v = 1_000_000 * (4 if i == gap_day else 1)
+            rows.append({"Open": o, "High": c + 1, "Low": o - 1, "Close": c + 0.5, "Volume": v})
+        return pd.DataFrame(rows, index=idx)
+    md = MarketData({"SPY": frame(), "GAP": frame(gap_day=40), "GAP2": frame(gap_day=40)})
+    md.as_of = idx[41].date()
+    b = NewsGapBrain(); b.md, b.data_dir = md, str(tmp_path)
+    snap = {"date": md.as_of, "positions": {}, "limits": {"trades_left_today": 2}}
+    (tmp_path / "veto.json").write_text(json.dumps({"date": "2020-01-01", "skip": ["GAP"]}))
+    assert {d.symbol for d in b.decide(snap).decisions} == {"GAP", "GAP2"}   # an old list is ignored
+    (tmp_path / "news_done.json").unlink()
+    (tmp_path / "veto.json").write_text(json.dumps({"date": str(md.as_of), "skip": ["gap"], "why": {"GAP": "buyout offer"}}))
+    assert [d.symbol for d in b.decide(snap).decisions] == ["GAP2"]
