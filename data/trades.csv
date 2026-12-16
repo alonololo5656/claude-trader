@@ -57,3 +57,5 @@
 2026-12-16,LH,BUY,0,,367.01,"top momentum, 2xATR stop",no (rejected: not even 1 share fits (available cash)),
 2026-12-16,PTC,BUY,0,,195.3,"top momentum, 2xATR stop",no (rejected: stop distance 0.7% outside 1.0-15.0%),
 2026-12-16,LH,BUY,0,,365.89,"top momentum, 2xATR stop",no (rejected: not even 1 share fits (available cash)),
+2026-12-16,PTC,BUY,0,,195.25,"top momentum, 2xATR stop",no (rejected: stop distance 0.7% outside 1.0-15.0%),
+2026-12-16,LH,BUY,0,,365.88,"top momentum, 2xATR stop",no (rejected: not even 1 share fits (available cash)),
