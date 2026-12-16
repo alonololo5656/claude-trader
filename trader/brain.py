@@ -9,6 +9,7 @@ Claude never touches the broker. It only proposes; risk.py decides what is allow
 from __future__ import annotations
 
 import json
+from datetime import date
 import os
 from pathlib import Path
 from typing import Literal
@@ -222,11 +223,77 @@ class PlanBrain(Brain):
         return BrainReply(market_view=plan.get("market_view", "plan"), decisions=todo)
 
 
+class NewsGapBrain(Brain):
+    """Buys stocks the day after good news: yesterday the stock opened >= 3% above the day before's
+    close on >= 2.5x its usual volume (the footprint of earnings or other big news).
+
+    Tested in scripts/news_research.py on 12 and 24 months of S&P 500 prices. Stop = the news day's
+    low; out after 20 trading days. Buys only on the day's first check; the usual $ limits apply.
+    Needs the daily prices of the whole pool: the caller sets .md (and .data_dir) after make_brain.
+    """
+
+    name = "newsgap"
+    GAP, VOL, HOLD = 3.0, 2.5, 20
+
+    def __init__(self):
+        self.md = None
+        self.data_dir = "data/news"
+
+    def signals(self) -> list[tuple[str, float, float]]:
+        out = []
+        for sym in self.md.symbols():
+            b = self.md.bars(sym, 22)
+            if len(b) < 22:
+                continue
+            last, prev = b.iloc[-1], b.iloc[-2]
+            avg_vol = b["Volume"].iloc[-21:-1].mean()
+            if not prev["Close"] or not avg_vol or last["Close"] < 5:
+                continue
+            gap = (last["Open"] / prev["Close"] - 1) * 100
+            vr = last["Volume"] / avg_vol
+            if gap >= self.GAP and vr >= self.VOL:
+                out.append((sym, vr, float(last["Low"])))
+        return sorted(out, key=lambda x: -x[1])
+
+    def decide(self, snapshot: dict) -> BrainReply:
+        out: list[Decision] = []
+        held = snapshot["positions"]
+        days = [d for d in self.md.frames["SPY"].index.date if d <= self.md.as_of]
+        for sym, p in held.items():
+            opened = date.fromisoformat(p["opened"][:10])
+            if sum(1 for d in days if d > opened) >= self.HOLD:
+                out.append(Decision(symbol=sym, action="SELL", qty=0, stop_loss=0, reason="20 days after the news"))
+        marker = Path(self.data_dir) / "news_done.json"
+        today = str(snapshot["date"])
+        done = json.loads(marker.read_text(encoding="utf-8")) if marker.exists() else {}
+        if done.get("date") == today:
+            return BrainReply(market_view="news buys already made today", decisions=out)
+        left = snapshot["limits"]["trades_left_today"]
+        sigs = self.signals()
+        for sym, vr, low in sigs:
+            if left <= 0:
+                break
+            if sym in held:
+                continue
+            price = self.md.price_now(sym)
+            if not price or price <= low:
+                continue
+            out.append(Decision(symbol=sym, action="BUY", qty=0, stop_loss=round(low, 2),
+                                reason=f"good-news gap yesterday, volume {vr:.1f}x; stop at its low"))
+            left -= 1
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.write_text(json.dumps({"date": today, "signals": [s for s, _, _ in sigs[:10]]}), encoding="utf-8")
+        view = f"{len(sigs)} good-news gaps yesterday" if sigs else "no good-news gaps yesterday"
+        return BrainReply(market_view=view, decisions=out)
+
+
 def make_brain(kind: str, model: str, effort: str) -> Brain:
     if kind == "claude":
         return ClaudeBrain(model, effort)
     if kind == "rules":
         return RulesBrain()
+    if kind == "newsgap":
+        return NewsGapBrain()
     if kind == "plan":
         return PlanBrain(os.environ.get("TRADER_PLAN", "data/claude/plan.json"))
     raise ValueError(f"unknown brain: {kind}")

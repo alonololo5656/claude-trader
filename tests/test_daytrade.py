@@ -111,3 +111,32 @@ def test_plan_brain_runs_each_decision_once(tmp_path):
     assert b.decide({"date": "2026-12-15"}).decisions == []
     assert b.decide({"date": "2026-12-16"}).decisions == []
     assert PlanBrain(str(tmp_path / "none.json")).decide({"date": "2026-12-15"}).decisions == []
+
+
+def test_newsgap_brain_buys_good_news_once_and_sells_after_20_days(tmp_path):
+    from datetime import date
+    from trader.brain import NewsGapBrain
+    from trader.data import MarketData
+    idx = pd.bdate_range("2026-10-01", periods=70)
+    def frame(gap_day=None):
+        rows = []
+        for i, _ in enumerate(idx):
+            o = c = 100.0 + (8 if gap_day is not None and i >= gap_day else 0)
+            v = 1_000_000 * (4 if i == gap_day else 1)
+            rows.append({"Open": o, "High": c + 1, "Low": o - 1, "Close": c + 0.5, "Volume": v})
+        return pd.DataFrame(rows, index=idx)
+    md = MarketData({"SPY": frame(), "GAP": frame(gap_day=40), "FLAT": frame()})
+    md.as_of = idx[41].date()
+    b = NewsGapBrain(); b.md, b.data_dir = md, str(tmp_path)
+    snap = {"date": md.as_of, "positions": {}, "limits": {"trades_left_today": 2}}
+    r = b.decide(snap)
+    assert [(d.symbol, d.action, d.stop_loss) for d in r.decisions] == [("GAP", "BUY", 107.0)]
+    assert b.decide(snap).decisions == []          # only on the day's first check
+    md.as_of = idx[45].date()
+    held = {"GAP": {"opened": str(idx[41].date())}}
+    snap2 = {"date": md.as_of, "positions": held, "limits": {"trades_left_today": 2}}
+    assert not any(d.action == "SELL" for d in b.decide(snap2).decisions)
+    md.as_of = idx[61].date()
+    (tmp_path / "news_done.json").unlink()
+    snap3 = {"date": md.as_of, "positions": held, "limits": {"trades_left_today": 2}}
+    assert [d.action for d in b.decide(snap3).decisions] == ["SELL"]

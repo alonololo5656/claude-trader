@@ -106,7 +106,9 @@ jobs:
                   python -m trader run --if-market-open --brain $BRAIN || true
                   # Claude's own demo account (picks written in data/claude/plan.json)
                   python -m trader --config config_claude.yaml run --if-market-open --brain plan || true
-                  for f in data/sim.db data/daytrade.json data/journal.jsonl data/reports data/*.csv data/claude; do
+                  # Third demo account: buys the day after good news (gap + big volume)
+                  python -m trader --config config_news.yaml run --if-market-open --brain newsgap || true
+                  for f in data/sim.db data/daytrade.json data/journal.jsonl data/reports data/*.csv data/claude data/news; do
                     if [ -e "$f" ]; then git add -f "$f"; fi
                   done
                   if ! git diff --cached --quiet; then
@@ -149,7 +151,7 @@ jobs:
           git config user.email "trader-bot@users.noreply.github.com"
           # Add each file on its own: one missing file (like data/daytrade.json in swing mode)
           # must not stop the others from being saved.
-          for f in data/sim.db data/daytrade.json data/journal.jsonl data/reports data/*.csv data/claude; do
+          for f in data/sim.db data/daytrade.json data/journal.jsonl data/reports data/*.csv data/claude data/news; do
             if [ -e "$f" ]; then git add -f "$f"; fi
           done
           if git diff --cached --quiet; then

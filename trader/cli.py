@@ -144,6 +144,8 @@ def _run(cfg: Config, args) -> None:
             return
     broker = make_broker(cfg, md)
     brain = make_brain(args.brain or "claude", cfg.model, cfg.effort)
+    if brain.name == "newsgap":
+        brain.md, brain.data_dir = md, cfg.data_dir
     journal = Journal(cfg.data_dir)
     print(f"=== {md.as_of}  brain={brain.name}  mode={cfg.mode}  broker={cfg.broker}"
           f"{'  DRY-RUN' if args.dry_run else ''} ===")
@@ -451,7 +453,7 @@ def main(argv: list[str] | None = None) -> None:
     for name, fn in (("run", cmd_run), ("schedule", cmd_schedule)):
         p = sub.add_parser(name)
         p.add_argument("--dry-run", action="store_true", help="decide and show, but place no orders")
-        p.add_argument("--brain", choices=["claude", "rules", "plan"])
+        p.add_argument("--brain", choices=["claude", "rules", "plan", "newsgap"])
         if name == "run":
             p.add_argument("--wait", action="store_true", help="wait until run_at (New York time) first")
             p.add_argument("--if-due", action="store_true",
@@ -469,7 +471,7 @@ def main(argv: list[str] | None = None) -> None:
 
     p = sub.add_parser("backtest")
     p.add_argument("--months", type=float, default=6)
-    p.add_argument("--brain", choices=["claude", "rules", "plan"])
+    p.add_argument("--brain", choices=["claude", "rules", "plan", "newsgap"])
     p.add_argument("--yes", action="store_true", help="confirm paid Claude calls")
     p.add_argument("-v", "--verbose", action="store_true")
     p.set_defaults(fn=cmd_backtest)
