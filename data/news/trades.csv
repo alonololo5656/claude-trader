@@ -1,0 +1,2 @@
+﻿date,symbol,action,qty,price,stop,reason,executed,realized_pnl
+2026-12-16,ORCL,BUY,4,113.9419,101.58,"good-news gap yesterday, volume 3.0x; stop at its low",yes,

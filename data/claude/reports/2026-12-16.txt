@@ -1,0 +1,8 @@
+=== Daily report 2026-12-16 ===
+Equity        $991.01   (day -0.48%)
+Since start   -0.90%   (from $1,000 on 2026-12-15)
+SPY           +0.14% since start, +0.14% today
+vs SPY        -1.04% (bot minus SPY)
+Cash $84.17   in stocks $906.84
+  TLT        7 sh  cost    82.21  now    81.72  stop    80.60  P&L -0.60%
+  XLU        8 sh  cost    42.54  now    41.85  stop    40.90  P&L -1.63%
