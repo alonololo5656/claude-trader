@@ -18,9 +18,9 @@ on:
   workflow_dispatch:            # the "Run workflow" button on GitHub
     inputs:
       mode:
-        description: "test = last trading day, no trades | dry-run = today, no trades | run = one simulated trading check | session = a check every 30 minutes until the market closes | backtest = both modes on past prices, nothing saved | research = compare every way of trading on past prices, nothing saved"
+        description: "test = last trading day, no trades | dry-run = today, no trades | run = one simulated trading check | session = a check every 30 minutes until the market closes | backtest = both modes on past prices, nothing saved | research = compare every way of trading on past prices, nothing saved | variants = compare versions of the rules bot's entry rules on past prices, nothing saved"
         type: choice
-        options: [test, dry-run, run, session, backtest, research, candidates]
+        options: [test, dry-run, run, session, backtest, research, variants, candidates]
         default: test
 
 permissions:
@@ -35,7 +35,7 @@ jobs:
   trade:
     runs-on: ubuntu-latest
     # A session keeps checking until the market closes (GitHub allows up to 6 hours).
-    timeout-minutes: ${{ (github.event.inputs.mode == 'session' && 355) || (github.event.inputs.mode == 'research' && 60) || 30 }}
+    timeout-minutes: ${{ (github.event.inputs.mode == 'session' && 355) || ((github.event.inputs.mode == 'research' || github.event.inputs.mode == 'variants') && 60) || 30 }}
     steps:
       - uses: actions/checkout@v4
 
@@ -136,6 +136,8 @@ jobs:
             mkdir -p data/news
             python scripts/news_candidates.py > data/news/candidates.json
             cat data/news/candidates.json
+          elif [ "$MODE" = "variants" ]; then
+            python scripts/rules_variants.py
           elif [ "$MODE" = "research" ]; then
             python scripts/research.py
             python scripts/news_research.py
@@ -150,7 +152,7 @@ jobs:
           fi
 
       - name: Save results to the repo
-        if: always() && steps.gate.outputs.open == 'true' && github.event.inputs.mode != 'backtest' && github.event.inputs.mode != 'research'
+        if: always() && steps.gate.outputs.open == 'true' && github.event.inputs.mode != 'backtest' && github.event.inputs.mode != 'research' && github.event.inputs.mode != 'variants'
         run: |
           git config user.name "trader-bot"
           git config user.email "trader-bot@users.noreply.github.com"

@@ -45,7 +45,7 @@ def drawdown(curve):
 
 def swing(cfg, md, days, label):
     broker = SimBroker(md, ":memory:", cfg.budget, cfg.commission_per_share, cfg.min_commission, cfg.slippage_pct)
-    brain = make_brain("rules", cfg.model, cfg.effort)
+    brain = make_brain("rules", cfg.model, cfg.effort, cfg.rules)
     journal = Journal(str(Path("/tmp") / f"research_{label}"))
     curve = [cfg.budget]
     for d in days:

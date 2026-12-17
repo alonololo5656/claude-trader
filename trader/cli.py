@@ -143,7 +143,7 @@ def _run(cfg: Config, args) -> None:
                 write_paper_summary(cfg)
             return
     broker = make_broker(cfg, md)
-    brain = make_brain(args.brain or "claude", cfg.model, cfg.effort)
+    brain = make_brain(args.brain or "claude", cfg.model, cfg.effort, cfg.rules)
     if brain.name == "newsgap":
         brain.md, brain.data_dir = md, cfg.data_dir
     journal = Journal(cfg.data_dir)
@@ -318,7 +318,7 @@ def cmd_backtest(cfg: Config, args) -> None:
             f.unlink()
     journal = Journal(str(out_dir))
     broker = SimBroker(md, ":memory:", cfg.budget, cfg.commission_per_share, cfg.min_commission, cfg.slippage_pct)
-    brain = make_brain(brain_kind, cfg.model, cfg.effort)
+    brain = make_brain(brain_kind, cfg.model, cfg.effort, cfg.rules)
     quiet = (lambda *a, **k: None) if not args.verbose else print
     peak, mdd = cfg.budget, 0.0
     curve = [cfg.budget]

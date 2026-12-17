@@ -164,9 +164,18 @@ class RulesBrain(Brain):
 
     name = "rules"
 
+    def __init__(self, stop_atr: float = 2.0, fit_check: bool = False, widen_tight: bool = False):
+        # stop_atr: stop = price - stop_atr x ATR(14)
+        # fit_check: skip candidates the risk check would reject (stop out of range, no cash for 1 share)
+        #            and try the next one instead of spending the day's slot on them
+        # widen_tight: a stop closer than the minimum distance is moved down to the minimum
+        self.stop_atr, self.fit_check, self.widen_tight = stop_atr, fit_check, widen_tight
+
     def decide(self, snapshot: dict) -> BrainReply:
         out: list[Decision] = []
-        left = snapshot["limits"]["trades_left_today"]
+        k = self.stop_atr
+        lim = snapshot["limits"]
+        left = lim["trades_left_today"]
         held = snapshot["positions"]
         for sym, p in held.items():
             ind = p.get("indicators") or {}
@@ -174,21 +183,34 @@ class RulesBrain(Brain):
                 out.append(Decision(symbol=sym, action="SELL", qty=0, stop_loss=0, reason="below SMA50"))
                 left -= 1
             elif ind.get("atr14") and p.get("stop_price"):
-                new_stop = round(p["price"] - 2 * ind["atr14"], 2)
+                new_stop = round(p["price"] - k * ind["atr14"], 2)
                 if new_stop > p["stop_price"] * 1.01:
                     out.append(Decision(symbol=sym, action="MOVE_STOP", qty=0, stop_loss=new_stop, reason="trail"))
-        max_risk = min(snapshot["limits"]["risk_per_trade_usd"],
-                       snapshot["limits"].get("risk_room_for_new_buys_usd", float("inf")))
+        max_risk = min(lim["risk_per_trade_usd"], lim.get("risk_room_for_new_buys_usd", float("inf")))
+        acct = snapshot.get("account", {})
+        cash = min(acct.get("cash", float("inf")), acct.get("room_under_budget", float("inf")),
+                   lim.get("max_position_usd", float("inf")))
+        lo, hi = lim.get("min_stop_distance_pct", 0.0), lim.get("max_stop_distance_pct", 100.0)
         for sym, ind in snapshot["candidates"].items():
             if left <= 0:
                 break
-            if sym in held or ind["screen"] != "momentum":
+            if sym in held or ind["screen"] != "momentum" or not ind.get("atr14"):
                 continue
-            if not ind.get("atr14") or 2 * ind["atr14"] * 1.001 > max_risk:
+            price = ind["price"]
+            dist = k * ind["atr14"]
+            if self.widen_tight and dist < price * lo / 100 * 1.02:
+                dist = price * lo / 100 * 1.02
+            if dist * 1.001 > max_risk:
                 continue  # even 1 share would risk more than allowed: try the next candidate
-            out.append(Decision(symbol=sym, action="BUY", qty=0, stop_loss=round(ind["price"] - 2 * ind["atr14"], 2),
-                                reason="top momentum, 2xATR stop"))
+            if self.fit_check:
+                pct = dist / price * 100
+                if pct < lo or pct > hi or price * 1.002 > cash:
+                    continue
+            out.append(Decision(symbol=sym, action="BUY", qty=0, stop_loss=round(price - dist, 2),
+                                reason=f"top momentum, {k:g}xATR stop"))
             left -= 1
+            if self.fit_check:
+                cash -= price * max(1, int(max_risk // dist))
         return BrainReply(market_view="rules baseline", decisions=out)
 
 
@@ -295,11 +317,13 @@ class NewsGapBrain(Brain):
         return BrainReply(market_view=view, decisions=out)
 
 
-def make_brain(kind: str, model: str, effort: str) -> Brain:
+def make_brain(kind: str, model: str, effort: str, cfg_rules: dict | None = None) -> Brain:
     if kind == "claude":
         return ClaudeBrain(model, effort)
     if kind == "rules":
-        return RulesBrain()
+        r = (cfg_rules or {})
+        return RulesBrain(stop_atr=float(r.get("stop_atr", 2.0)), fit_check=bool(r.get("fit_check", False)),
+                          widen_tight=bool(r.get("widen_tight", False)))
     if kind == "newsgap":
         return NewsGapBrain()
     if kind == "plan":

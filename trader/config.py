@@ -43,6 +43,7 @@ class Config:
     paper_end: str = ""
     mode: str = "swing"
     daytrade: dict = field(default_factory=dict)   # settings for day-trading mode (see config.yaml)
+    rules: dict = field(default_factory=dict)      # settings for the free rules brain (see config.yaml)
     ibkr_host: str = "127.0.0.1"
     ibkr_paper_port: int = 7497
     ibkr_live_port: int = 7496
@@ -81,6 +82,7 @@ def load_config(path: str | Path = "config.yaml") -> Config:
     if c.broker not in BROKERS:
         raise ValueError(f"broker must be one of {BROKERS}, got {c.broker!r}")
     c.limits = Limits(**raw.get("limits", {}))
+    c.rules = dict(raw.get("rules") or {})
     u = raw.get("universe", {})
     c.universe_file = u.get("file", c.universe_file)
     c.universe_extra = u.get("extra", []) or []
