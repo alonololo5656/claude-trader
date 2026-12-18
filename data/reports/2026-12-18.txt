@@ -1,0 +1,9 @@
+=== Daily report 2026-12-18 ===
+Equity        $1,014.00   (day +0.46%)
+Since start   +1.40%   (from $1,000 on 2026-12-14)
+SPY           +3.84% since start, +1.10% today
+vs SPY        -2.44% (bot minus SPY)
+Cash $17.08   in stocks $996.92
+  SN         2 sh  cost   242.33  now   250.56  stop   230.93  P&L +3.40%
+  BIIB       1 sh  cost   300.49  now   299.27  stop   277.72  P&L -0.41%
+  PTC        1 sh  cost   197.77  now   196.53  stop   194.66  P&L -0.63%
