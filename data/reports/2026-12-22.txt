@@ -1,0 +1,14 @@
+=== Daily report 2026-12-22 ===
+Equity        $971.95   (day -4.15%)
+Since start   -2.80%   (from $1,000 on 2026-12-14)
+SPY           +4.05% since start, +0.21% today
+vs SPY        -6.86% (bot minus SPY)
+Cash $112.85   in stocks $859.10
+  BIIB       1 sh  cost   300.49  now   298.65  stop   277.72  P&L -0.61%
+  PTC        1 sh  cost   197.77  now   196.77  stop   194.66  P&L -0.50%
+  CDW        2 sh  cost   182.43  now   181.84  stop   167.12  P&L -0.32%
+Today's decisions:
+  SELL      SN     qty     2  [yes (stop)]  stop-loss hit
+  BUY       NDAQ   qty     0  [no (rejected: not even 1 share fits (available cash))]  top momentum, 2xATR stop
+  BUY       CDW    qty     2  [yes]  top momentum, 2xATR stop
+Closed trades 1  win rate 0%  realized P&L $-24.03
