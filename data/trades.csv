@@ -67,3 +67,4 @@
 2026-12-22,SN,SELL,2,230.8145,,stop-loss hit,yes (stop),-24.03
 2026-12-22,NDAQ,BUY,0,,107.75,"top momentum, 2xATR stop",no (rejected: not even 1 share fits (available cash)),
 2026-12-22,CDW,BUY,2,181.9303,167.12,"top momentum, 2xATR stop",yes,
+2026-12-23,CCI,BUY,1,90.6303,86.26,"top momentum, 2xATR stop",yes,

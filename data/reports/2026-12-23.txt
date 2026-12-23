@@ -1,0 +1,13 @@
+=== Daily report 2026-12-23 ===
+Equity        $975.67   (day +0.38%)
+Since start   -2.43%   (from $1,000 on 2026-12-14)
+SPY           +4.85% since start, +0.77% today
+vs SPY        -7.28% (bot minus SPY)
+Cash $21.22   in stocks $954.45
+  BIIB       1 sh  cost   300.49  now   301.02  stop   277.72  P&L +0.18%
+  PTC        1 sh  cost   197.77  now   196.41  stop   194.66  P&L -0.69%
+  CDW        2 sh  cost   182.43  now   183.22  stop   167.12  P&L +0.43%
+  CCI        1 sh  cost    91.63  now    90.58  stop    86.26  P&L -1.14%
+Today's decisions:
+  BUY       CCI    qty     1  [yes]  top momentum, 2xATR stop
+Closed trades 1  win rate 0%  realized P&L $-24.03
